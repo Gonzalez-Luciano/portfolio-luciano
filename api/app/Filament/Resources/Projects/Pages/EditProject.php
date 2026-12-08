@@ -12,6 +12,7 @@ use App\Enums\PublicationStatus;
 use App\Filament\Resources\Projects\ProjectResource;
 use App\Filament\Resources\Projects\Schemas\ProjectForm;
 use App\Filament\Support\EditorialActions;
+use App\Filament\Support\SafeFailureMessage;
 use App\Models\Project;
 use App\Models\ProjectImage;
 use Filament\Actions\Action;
@@ -108,8 +109,8 @@ class EditProject extends EditRecord
                     $this->notifyValidationFailure('Change key', $exception);
 
                     return;
-                } catch (\LogicException $exception) {
-                    Notification::make()->danger()->title('Change key failed')->body($exception->getMessage())->send();
+                } catch (\Throwable $exception) {
+                    Notification::make()->danger()->title('Change key failed')->body(SafeFailureMessage::for($exception))->send();
 
                     return;
                 }
