@@ -116,6 +116,55 @@ header_equals() {
     fi
 }
 
+# header_not_value <name> <path> <header> <value>
+# The header must not carry exactly this value (it may be absent or different).
+header_not_value() {
+    local name="$1" path="$2" hname="$3" value="$4"
+    local matches
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ 	]*/, ""); print}')"
+    if [ "$matches" != "$value" ]; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname} unexpectedly equals: ${value})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# header_matches <name> <path> <header> <extended-regex>
+# The header must appear exactly once and match (case-sensitive) the regex.
+header_matches() {
+    local name="$1" path="$2" hname="$3" regex="$4"
+    local matches count
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ 	]*/, ""); print}')"
+    count=0
+    [ -n "$matches" ] && count="$(printf '%s
+' "$matches" | wc -l)"
+    if [ "$count" = "1" ] && printf '%s' "$matches" | grep -Eq "$regex"; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname}: got ${count} value(s) [${matches//$'
+'/ | }], expected one matching: ${regex})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# header_lacks <name> <path> <header> <regex>
+# The header's value(s) must not match the regex.
+header_lacks() {
+    local name="$1" path="$2" hname="$3" regex="$4"
+    local matches
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ 	]*/, ""); print}')"
+    if ! printf '%s' "$matches" | grep -Eq "$regex"; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname} matches forbidden: ${regex})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
 # header_absent <name> <path> <header>
 header_absent() {
     local name="$1" path="$2" hname="$3"
@@ -301,8 +350,37 @@ done
 # The admin family only gets the restricted CSP (Livewire/Alpine need eval).
 header_equals "admin csp"               /admin/login 'Content-Security-Policy' "$ADMIN_CSP"
 header_equals "admin root csp"          /admin       'Content-Security-Policy' "$ADMIN_CSP"
-header_absent "frontend has no admin csp" /          'Content-Security-Policy'
-header_absent "api has no admin csp"    /api/v1      'Content-Security-Policy'
+# The frontend carries its own (stricter) CSP, never the admin one; that CSP is
+# asserted in the next section.
+header_not_value "frontend lacks admin csp" /        'Content-Security-Policy' "$ADMIN_CSP"
+header_absent "api has no csp"          /api/v1      'Content-Security-Policy'
+
+echo "-- frontend content security policy --"
+# Analytics may be ON when this script runs against an analytics runtime, so the
+# third-party origin is only forbidden when /runtime-config.json is absent.
+analytics_state="$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/runtime-config.json")"
+FRONTEND_CSP_RE="^default-src 'self'; script-src 'self'( https?://[A-Za-z0-9.:-]+)?; connect-src 'self'( https?://[A-Za-z0-9.:-]+)?; img-src 'self' data:; font-src 'self'; media-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'$"
+for p in / /en /does-not-exist-xyz; do
+    header_matches "frontend csp shape"    "$p" 'Content-Security-Policy' "$FRONTEND_CSP_RE"
+    header_lacks   "frontend csp no unsafe" "$p" 'Content-Security-Policy' "unsafe-inline|unsafe-eval"
+    if [ "$analytics_state" = "404" ]; then
+        header_lacks "frontend csp no third party (analytics off)" "$p" 'Content-Security-Policy' "https?://"
+    fi
+done
+# Baseline headers, each exactly once, on redirects and static runtime files too.
+for p in /es /en/ /robots.txt /runtime-config.json /theme-init.js /noscript.css; do
+    header_equals "nosniff"             "$p" 'X-Content-Type-Options'     'nosniff'
+    header_equals "referrer policy"     "$p" 'Referrer-Policy'            'strict-origin-when-cross-origin'
+    header_equals "frame options"       "$p" 'X-Frame-Options'            'DENY'
+    header_equals "permissions policy"  "$p" 'Permissions-Policy'         "$PERMISSIONS_POLICY"
+    header_equals "opener policy"       "$p" 'Cross-Origin-Opener-Policy' 'same-origin'
+    header_absent "no HSTS at gateway"  "$p" 'Strict-Transport-Security'
+done
+status  "pre-paint theme script"    /theme-init.js            200
+status  "noscript stylesheet"       /noscript.css             200
+body    "shell loads theme script"  /                         '<script src="/theme-init.js"></script>'
+body    "english shell loads theme script" /en                '<script src="/theme-init.js"></script>'
+
 livewire_headers() {
     local html script prefix
     html="$(curl -s "${BASE}/admin/login")"

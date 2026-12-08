@@ -870,6 +870,32 @@ La Fase 3 creó el entorno Compose completo de desarrollo/pruebas y límites com
 - Caddy global, UFW, Cloudflare y DNS administrados por operaciones, fuera de este repo.
 - Imágenes de release sin secretos.
 
+### Content-Security-Policy del frontend
+
+El runtime web (`infra/docker/web/Caddyfile`) envía la CSP en los documentos del frontend: `/`, `/en`, `/en/index.html`, `/index.html` y `/404.html` (el gateway reescribe las rutas desconocidas a `/404.html`, por lo que el 404 público también la lleva). Los demás encabezados base (nosniff, Referrer-Policy, X-Frame-Options, Permissions-Policy, COOP) los pone el gateway en todas las respuestas, incluidas redirecciones y archivos estáticos.
+
+| Directiva | Valor | Justificación |
+|---|---|---|
+| `default-src` | `'self'` | Base restrictiva: todo lo no listado es solo del mismo origen. |
+| `script-src` | `'self'` + origen de analítica si está ON | Sin `'unsafe-inline'` ni `'unsafe-eval'`. El script de tema previo al primer pintado vive en `/theme-init.js` (síncrono, mismo origen, en `<head>` antes del CSS, sin flash). El JSON-LD es un bloque de datos y la CSP no lo bloquea. |
+| `connect-src` | `'self'` + origen de analítica si está ON | API pública por mismo origen y envío de eventos al tracker. |
+| `img-src` | `'self' data:` | Imágenes propias; `data:` para íconos embebidos. |
+| `font-src` | `'self'` | Fuentes empaquetadas, ningún CDN. |
+| `media-src` | `'self'` | Video de la escena de scroll. |
+| `style-src` | `'self'` | Sin `'unsafe-inline'`: el `<style>` de `<noscript>` pasó a `/noscript.css`; React aplica estilos por CSSOM (`element.style`), que la CSP no bloquea. |
+| `object-src` | `'none'` | Sin plugins. |
+| `base-uri` | `'self'` | Evita inyección de `<base>`. |
+| `form-action` | `'self'` | No hay formularios externos. |
+| `frame-ancestors` | `'none'` | Anti-clickjacking (se suma a `X-Frame-Options: DENY`). |
+
+No hubo que agregar `blob:`, `worker-src` ni `style-src 'unsafe-inline'`: la escena de scroll (WebCodecs, mp4box, canvas, `ImageBitmap` sobre `Blob` en memoria) no produjo ninguna violación medida en Chromium, Firefox y WebKit. Cualquier fuente adicional debe justificarse aquí y respaldarse con una violación medida.
+
+**Origen de analítica.** `entrypoint.sh` valida `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` (ambos válidos o analítica OFF), deriva el origen `esquema://host[:puerto]` del tracker y construye la política completa en `PORTFOLIO_CSP` (más `PORTFOLIO_CSP_ANALYTICS_ORIGIN`). Caddy la lee en runtime con `{env.PORTFOLIO_CSP}`, de modo que el mismo digest de imagen sirve analítica ON y OFF. Solo se acepta un host de caracteres de hostname con puerto opcional (sin `;`, comas, espacios, comillas ni IPv6 entre corchetes), para que el valor no pueda inyectar directivas; un host inválido deja la analítica OFF. Con analítica OFF la política no contiene ningún origen de terceros; con ON, el origen aparece solo en `script-src` y `connect-src`. `infra/validation/test-web-entrypoint.sh` ejecuta el entrypoint real contra estos casos.
+
+**CSP del panel.** `/admin*` y las rutas de Livewire llevan solo `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`: Livewire/Alpine necesitan `eval`, de modo que una CSP completa del panel es un riesgo residual documentado.
+
+**HSTS.** `Strict-Transport-Security` no lo emite el gateway interno (HTTP plano en loopback, y rompería runtimes locales): corresponde al borde TLS (Cloudflare / Caddy global), administrado por operaciones y documentado como recomendación en `docs/DEPLOYMENT.md`.
+
 ---
 
 ## Accesibilidad

@@ -31,6 +31,9 @@ jobs:
       - name: Validate repository and production contract
         run: node infra/validation/validate-repository.mjs
 
+      - name: Test the web entrypoint (analytics origin and CSP)
+        run: bash infra/validation/test-web-entrypoint.sh
+
       - name: Check for tracked environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env(\.|$)' | grep -v '\.example$'; then

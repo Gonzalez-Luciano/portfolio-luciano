@@ -5,6 +5,17 @@
 
 # Internal static runtime for the built Vite SPA. Only the portfolio gateway
 # reaches this port; it is never published to the host.
+# Content-Security-Policy for frontend documents. The entrypoint builds the whole
+# value from the (optional) validated analytics origin and exports it as
+# PORTFOLIO_CSP; `{env.*}` is resolved per request, so the same image digest
+# serves analytics ON and OFF. No 'unsafe-inline' / 'unsafe-eval' anywhere: the
+# shells carry no inline code (theme script and noscript style are same-origin
+# files). The scroll scene needed no blob:/worker-src/style-src exception when
+# measured. Source table and justification: docs/ARCHITECTURE.md.
+(documentCsp) {
+	header Content-Security-Policy "{env.PORTFOLIO_CSP}"
+}
+
 :8080 {
 	root * /srv/www
 
@@ -27,8 +38,11 @@
 	}
 
 	# Localized shells must be revalidated so a redeployed digest is picked up.
-	@shell path / /index.html /en /en/ /en/index.html
+	# /404.html is included because the gateway rewrites unknown frontend paths to
+	# it, so it is served as a regular file (status is set by the gateway).
+	@shell path / /index.html /en /en/ /en/index.html /404.html
 	handle @shell {
+		import documentCsp
 		header Cache-Control "no-cache"
 		file_server
 	}
@@ -49,6 +63,7 @@
 		}
 
 		handle {
+			import documentCsp
 			rewrite * /404.html
 			file_server {
 				status 404

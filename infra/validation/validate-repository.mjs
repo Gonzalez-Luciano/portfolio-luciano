@@ -366,6 +366,21 @@ assert.match(webEntrypoint, /UMAMI_WEBSITE_ID/);
 assert.match(webEntrypoint, /rm -f "\$target"/, 'An incomplete configuration must remove the file');
 assert.match(webEntrypoint, /mv "\$temporary" "\$target"/, 'The configuration must be written atomically');
 
+// Frontend CSP: built by the entrypoint, read at runtime by the web server, set
+// on shells and on the 404 document, never with inline/eval exceptions.
+assert.match(webEntrypoint, /PORTFOLIO_CSP_ANALYTICS_ORIGIN/, 'The entrypoint must export the analytics origin for the CSP');
+assert.doesNotMatch(webEntrypoint, /unsafe-(?:inline|eval)/, 'The frontend CSP must not allow unsafe-inline or unsafe-eval');
+assert.match(webRuntimeCaddy, /header Content-Security-Policy "\{env\.PORTFOLIO_CSP\}"/, 'The web runtime must read the CSP from the environment at runtime');
+assert.match(webRuntimeCaddy, /@shell path.*\/404\.html/, 'The 404 document must carry the CSP');
+assert.ok(webRuntimeCaddy.includes('import documentCsp'), 'Frontend documents must import the CSP');
+assert.match(productionCaddy, /@frontendPublic path.*\/theme-init\.js.*\/noscript\.css/, 'The gateway must route the externalized theme script and noscript stylesheet');
+for (const shell of ['web/index.html', 'web/en/index.html']) {
+  const html = read(shell);
+  assert.match(html, /<script src="\/theme-init\.js"><\/script>/, `${shell} must load the pre-paint theme script from a same-origin file`);
+  assert.doesNotMatch(html, /<style[\s>]/i, `${shell} must not contain an inline style`);
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, `${shell} must not contain an inline script`);
+}
+
 const webProductionDockerfile = read('infra/docker/web/Dockerfile');
 assert.match(webProductionDockerfile, /pnpm build/, 'The production web image must build the SPA');
 assert.doesNotMatch(webProductionDockerfile, /pnpm dev/, 'The production web image must not run a dev server');

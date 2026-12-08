@@ -101,7 +101,7 @@
 	# Public built files and SEO files are indexability-neutral. The development
 	# server's module-graph and hot-reload path families do not exist in the
 	# production runtime and therefore fall through to the static 404 below.
-	@frontendPublic path /robots.txt /sitemap.xml /favicon.ico /favicon-16x16.png /favicon-32x32.png /apple-touch-icon.png /social/luciano-gonzalez-social.jpg /assets/* /media/*
+	@frontendPublic path /robots.txt /sitemap.xml /favicon.ico /favicon-16x16.png /favicon-32x32.png /apple-touch-icon.png /theme-init.js /noscript.css /social/luciano-gonzalez-social.jpg /assets/* /media/*
 	handle @frontendPublic {
 		reverse_proxy web:8080
 	}
