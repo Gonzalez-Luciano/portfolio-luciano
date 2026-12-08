@@ -29,6 +29,21 @@ origin_pattern='^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$
 csp_origin=""
 tracker_origin="$(printf '%s' "$tracker_url" | sed -E 's#^(https?://[^/?\#]*).*#\1#')"
 
+# grep is line-based, so a value such as "https://ok.example<LF>; script-src *"
+# would pass its patterns on the first line. Control characters (LF, CR, TAB,
+# ...) are therefore rejected up front, comparing the value with a copy stripped
+# of them: any difference (command substitution only strips trailing LF from the
+# stripped copy, never from the original) means the value is unsafe. Fail closed.
+has_control_chars() {
+    [ "$(printf '%s' "$1" | tr -d '[:cntrl:]')" != "$1" ]
+}
+
+# Port must fit 0-65535 (the browser URL parser rejects anything larger).
+port_out_of_range() {
+    port="${1##*:}"
+    [ "$port" != "$1" ] && [ "$port" -gt 65535 ]
+}
+
 analytics_off() {
     csp_origin=""
     rm -f "$target"
@@ -37,6 +52,10 @@ analytics_off() {
 
 if [ -z "$tracker_url" ] || [ -z "$website_id" ]; then
     analytics_off "runtime configuration not supplied"
+elif has_control_chars "$tracker_url" || has_control_chars "$website_id"; then
+    analytics_off "runtime configuration contains control characters"
+elif [ "${#tracker_url}" -gt 2048 ]; then
+    analytics_off "UMAMI_TRACKER_URL is longer than 2048 characters"
 elif ! printf '%s' "$tracker_url" | grep -Eq "$tracker_pattern"; then
     analytics_off "UMAMI_TRACKER_URL is not an http(s) URL"
 elif printf '%s' "$tracker_url" | grep -q '["\]'; then
@@ -47,6 +66,8 @@ elif printf '%s' "$tracker_url" | grep -q '@'; then
     analytics_off "UMAMI_TRACKER_URL must not embed credentials"
 elif ! printf '%s' "$tracker_origin" | grep -Eq "$origin_pattern"; then
     analytics_off "UMAMI_TRACKER_URL host is not a plain hostname[:port]"
+elif port_out_of_range "$tracker_origin"; then
+    analytics_off "UMAMI_TRACKER_URL port is out of range"
 elif ! printf '%s' "$website_id" | grep -Eq "$uuid_pattern"; then
     analytics_off "UMAMI_WEBSITE_ID is not a UUID"
 elif [ "$website_id" = "$nil_uuid" ]; then

@@ -53,6 +53,24 @@ run_case "url with credentials"               "https://user:pw@analytics.luciano
 run_case "CSP directive injection via host"   "https://a.example;script-src *.evil.test/s.js"        "$GOOD_ID" "" no
 run_case "whitespace injection via host"      "https://a.example%20x/s.js"                           "$GOOD_ID" "" no
 
+run_case "embedded LF after a valid first line" $'https://ok.example
+; script-src * ;x' "$GOOD_ID" "" no
+run_case "embedded CR"                        $'https://ok.example
+; script-src * ;x' "$GOOD_ID" "" no
+run_case "trailing LF"                        $'https://analytics.lucianogonzalez.dev/script.js
+' "$GOOD_ID" "" no
+run_case "TAB in url"                         $'https://ok.example/s.js	' "$GOOD_ID" "" no
+run_case "real space in host"                 "https://a.example x/s.js"                             "$GOOD_ID" "" no
+run_case "LF inside website id"               "https://analytics.lucianogonzalez.dev/script.js"      $'3f2b8c1e-5a47-4d9e-9b0a-1c2d3e4f5a6b
+x' "" no
+run_case "trailing LF in website id"          "https://analytics.lucianogonzalez.dev/script.js"      $'3f2b8c1e-5a47-4d9e-9b0a-1c2d3e4f5a6b
+' "" no
+run_case "uppercase scheme (fails closed)"    "HTTPS://analytics.lucianogonzalez.dev/script.js"      "$GOOD_ID" "" no
+run_case "IPv6 bracket host"                  "https://[::1]:8443/script.js"                         "$GOOD_ID" "" no
+run_case "port above 65535"                   "https://analytics.lucianogonzalez.dev:99999/s.js"     "$GOOD_ID" "" no
+run_case "url longer than 2048 chars"         "https://analytics.lucianogonzalez.dev/$(printf 'a%.0s' $(seq 2100))" "$GOOD_ID" "" no
+run_case "port 65535 accepted"                "https://analytics.lucianogonzalez.dev:65535/s.js"     "$GOOD_ID" "https://analytics.lucianogonzalez.dev:65535" yes
+
 echo
 echo "passed: ${PASS}  failed: ${FAIL}"
 [ "$FAIL" -eq 0 ]
