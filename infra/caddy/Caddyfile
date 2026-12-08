@@ -3,6 +3,16 @@
 }
 
 :80 {
+	# Development gateway: only headers that cannot interfere with the Vite dev
+	# server and HMR. X-Frame-Options, Cross-Origin-Opener-Policy and
+	# Permissions-Policy are left to the production gateway (the dev pages are
+	# opened in tooling and iframes during development). `>` keeps each header
+	# single if an upstream already sets it.
+	header {
+		>X-Content-Type-Options "nosniff"
+		>Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
 	handle /__gateway/health {
 		header X-Robots-Tag "noindex, nofollow"
 		respond "ok" 200

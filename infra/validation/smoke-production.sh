@@ -88,6 +88,48 @@ header() {
     fi
 }
 
+# Response headers are fetched once per path: the gateway sends them on every
+# response, and re-fetching per assertion would trip the API rate limiter.
+declare -A HEADER_CACHE=()
+response_headers() {
+    local path="$1"
+    if [ -z "${HEADER_CACHE[$path]+set}" ]; then
+        HEADER_CACHE[$path]="$(curl -s -D - -o /dev/null "${BASE}${path}" | tr -d '\r')"
+    fi
+    printf '%s\n' "${HEADER_CACHE[$path]}"
+}
+
+# header_equals <name> <path> <header> <value>
+# The header must appear exactly once with exactly this value (any status).
+header_equals() {
+    local name="$1" path="$2" hname="$3" value="$4"
+    local matches count
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ \t]*/, ""); print}')"
+    count=0
+    [ -n "$matches" ] && count="$(printf '%s\n' "$matches" | wc -l)"
+    if [ "$count" = "1" ] && [ "$matches" = "$value" ]; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname}: got ${count} value(s) [${matches//$'\n'/ | }], expected exactly one: ${value})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# header_absent <name> <path> <header>
+header_absent() {
+    local name="$1" path="$2" hname="$3"
+    local headers
+    headers="$(response_headers "$path")"
+    if contains $'\n'"${headers,,}" $'\n'"${hname,,}:"; then
+        red "FAIL  ${name} (${path} must not carry ${hname})"
+        FAIL=$((FAIL + 1))
+    else
+        green "PASS  ${name} (${path} has no ${hname})"
+        PASS=$((PASS + 1))
+    fi
+}
+
 # redirect <name> <path> <expected-code> <expected-location>
 redirect() {
     local name="$1" path="$2" expected="$3" location="$4"
@@ -243,6 +285,39 @@ status  "admin login page"          /admin/login              200
 
 echo "-- livewire runtime --"
 livewire_runtime
+
+echo "-- security headers --"
+PERMISSIONS_POLICY='camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=()'
+ADMIN_CSP="frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+# Every gateway response carries the baseline, whatever the status or upstream.
+for p in / /en /api/v1 /admin/login /cv/luciano-gonzalez-es.pdf /does-not-exist-xyz /__gateway/health; do
+    header_equals "nosniff"             "$p" 'X-Content-Type-Options'     'nosniff'
+    header_equals "referrer policy"     "$p" 'Referrer-Policy'            'strict-origin-when-cross-origin'
+    header_equals "frame options"       "$p" 'X-Frame-Options'            'DENY'
+    header_equals "permissions policy"  "$p" 'Permissions-Policy'         "$PERMISSIONS_POLICY"
+    header_equals "opener policy"       "$p" 'Cross-Origin-Opener-Policy' 'same-origin'
+    header_absent "no HSTS at gateway"  "$p" 'Strict-Transport-Security'
+done
+# The admin family only gets the restricted CSP (Livewire/Alpine need eval).
+header_equals "admin csp"               /admin/login 'Content-Security-Policy' "$ADMIN_CSP"
+header_equals "admin root csp"          /admin       'Content-Security-Policy' "$ADMIN_CSP"
+header_absent "frontend has no admin csp" /          'Content-Security-Policy'
+header_absent "api has no admin csp"    /api/v1      'Content-Security-Policy'
+livewire_headers() {
+    local html script prefix
+    html="$(curl -s "${BASE}/admin/login")"
+    script="$(printf '%s' "$html" | grep -oE '/livewire-[^/"]+/livewire(\.min)?\.js' | head -n 1)"
+    prefix="$(printf %s "$script" | sed -E "s#^(/livewire-[^/]+/).*#\1#")"
+    if [ -z "$prefix" ]; then
+        red "FAIL  livewire csp (no Livewire prefix discovered)"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    header_equals "livewire asset csp"     "$script"                 'Content-Security-Policy' "$ADMIN_CSP"
+    header_equals "livewire update csp"    "${prefix}update"         'Content-Security-Policy' "$ADMIN_CSP"
+    header_equals "livewire asset nosniff" "$script"                 'X-Content-Type-Options'  'nosniff'
+}
+livewire_headers
 
 echo "-- scroll media --"
 status  "scroll video v4"           /media/scroll/ink-tree-network-v4.mp4         200

@@ -325,6 +325,26 @@ assert.match(productionCaddy, /@livewireTechnical/);
 assert.match(productionCaddy, /@livewireAssets/);
 assertLivewireAssetRouting(productionCaddy, 'production gateway');
 assert.match(productionCaddy, /copy_response 404/);
+// Baseline security headers: one top-level block, replace semantics (`>`) so an
+// upstream that already sets one (Laravel's CV nosniff) is never duplicated.
+for (const [name, value] of [
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Referrer-Policy', 'strict-origin-when-cross-origin'],
+  ['X-Frame-Options', 'DENY'],
+  ['Cross-Origin-Opener-Policy', 'same-origin'],
+]) {
+  assert.match(productionCaddy, new RegExp(String.raw`^\t\t>${name} "${value}"$`, 'm'), `Production gateway must set ${name}: ${value} with replace semantics`);
+}
+for (const feature of ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'serial', 'hid', 'bluetooth', 'midi', 'magnetometer', 'gyroscope', 'accelerometer', 'display-capture']) {
+  assert.match(productionCaddy, new RegExp(String.raw`>Permissions-Policy "[^"\n]*\b${feature}=\(\)`), `Permissions-Policy must deny ${feature}`);
+}
+assert.match(
+  productionCaddy,
+  /header >Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"/,
+  'Admin family must carry the restricted CSP',
+);
+assert.equal([...productionCaddy.matchAll(/import adminCsp/g)].length, 3, 'Admin CSP must cover /admin, /filament and both Livewire families');
+assert.doesNotMatch(productionCaddy, /^\s*(?:header\s+)?>?Strict-Transport-Security/im, 'HSTS belongs to the TLS edge, not the internal gateway');
 assert.match(productionCaddy, /^\t@backendPublic path[^\n]*\/cv\/\*/m, 'The public backend matcher must cover /cv/*');
 
 // The static web runtime keeps the same runtime-config contract the Vite dev
