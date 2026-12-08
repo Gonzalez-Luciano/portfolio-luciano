@@ -417,4 +417,21 @@ for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/release.y
   assert.doesNotMatch(content, /\/srv\b/, `${workflow} must not reference VPS paths`);
 }
 
+// Validation scripts and synthetic fixtures must never land in an image: every
+// production build context ignores infra/validation and no Dockerfile copies it.
+for (const ignore of [
+  'infra/docker/api/Dockerfile.production.dockerignore',
+  'infra/docker/web/Dockerfile.dockerignore',
+  'infra/docker/gateway/Dockerfile.dockerignore',
+]) {
+  assert.match(read(ignore), /^infra\/validation\/?$/m, `${ignore} must exclude infra/validation`);
+}
+for (const dockerfile of ['infra/docker/api/Dockerfile.production', 'infra/docker/web/Dockerfile', 'infra/docker/gateway/Dockerfile']) {
+  const copies = read(dockerfile).split(/\r?\n/).filter((line) => /^\s*(?:COPY|ADD)\s/i.test(line));
+  for (const line of copies) {
+    assert.doesNotMatch(line, /infra\/validation/, `${dockerfile} must not copy infra/validation`);
+    assert.doesNotMatch(line, /\s(?:\.|infra\/?)\s/, `${dockerfile} must not copy the whole context or infra/`);
+  }
+}
+
 console.log('Repository and environment contract pass.');
