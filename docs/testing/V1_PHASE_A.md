@@ -68,3 +68,9 @@ Stack local: `http://127.0.0.1:28000` (dejado en ejecución).
 | Móvil (devtools): `/en` | |
 | Ctrl+U en `/`: etiquetas sociales (og/twitter) correctas | |
 | Ctrl+U en `/en`: etiquetas sociales (og/twitter) correctas | |
+
+### Veredicto de Luciano (2026-12-08)
+
+Reporte textual de Luciano sobre los cuatro puntos del checklist entregado (1. imagen social; 2. `/`, `/es`, `/en` en escritorio y móvil; 3. código fuente con etiquetas og/twitter; 4. página sin JavaScript): **"1. Aprobado 2. Aprobado 3. Aprobado 4. Aprobado"**.
+
+Los cuatro puntos agrupan las filas de la tabla anterior; no se completaron fila por fila porque el veredicto se recibió por punto, no por fila. El stack `portfolio-v1-phase-a` se eliminó después de la aprobación.
