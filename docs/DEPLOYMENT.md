@@ -230,9 +230,9 @@ Fase 3 no crea targets de producción especulativos ni un Compose final del serv
 
 Desde Fase 6, `web` es una SPA Vite: `pnpm build` genera archivos estáticos en `web/dist` sin depender de Laravel, y el contenido se pide en el navegador a la API pública. Por eso el build de imagen de producción de `web` nunca requiere que el API de producción esté disponible. Fase 11 define cómo se sirven esos archivos detrás del gateway (el gateway no sirve archivos de aplicación directamente).
 
-La validación local de aceptación usa Caddy `2.11.4-alpine`, Node `24.18.0`,
-pnpm `11.20.0`, Vite 8 con React 18, PHP `8.5.12`, Laravel `13.25.0`, Filament
-`5.7.6` y MySQL `8.4`. Los puertos internos son Caddy `80`, Vite `5173`,
+La validación local de aceptación usa Caddy `2.11.9-alpine`, Node `24.23.0`,
+pnpm `11.20.0`, Vite 8 con React 18, PHP `8.5.13`, Laravel `13.46.0`, Filament
+`5.12.5` y MySQL `8.4`. Los puertos internos son Caddy `80`, Vite `5173`,
 Apache/Laravel `80` y MySQL `3306`; el único publish local es Caddy
 `127.0.0.1:8000`. Las señales de aplicación entregadas son Caddy
 `/__gateway/health`, Vite `GET /`, Laravel `/up` y `mysqladmin ping`.
@@ -366,14 +366,14 @@ El runtime productivo existe, es portable y fue verificado localmente. Los archi
 
 Decisiones cerradas al implementar la fase:
 
-- **Frontend productivo:** build stage (Node 24.18.0 + pnpm 11.20.0, `tsc --noEmit && vite build`, más `verify:build`) seguido de un runtime estático Caddy. No hay proceso Node, HMR ni dependencias de desarrollo en la imagen publicada, y el código fuente no viaja en la capa final.
+- **Frontend productivo:** build stage (Node 24.23.0 + pnpm 11.20.0, `tsc --noEmit && vite build`, más `verify:build`) seguido de un runtime estático Caddy. No hay proceso Node, HMR ni dependencias de desarrollo en la imagen publicada, y el código fuente no viaja en la capa final.
 - **Puerto interno del frontend:** `8080`. El `5173` del entorno de desarrollo es del servidor Vite y no existe en producción.
 - **Assets aprobados del import inicial:** se hornean en la imagen del API en `/var/www/docs/content/approved-assets`, que es exactamente donde el importador los resuelve vía `base_path('../docs/...')`. Producción ya no depende del bind mount `./docs` de desarrollo. Son entrada versionada de solo lectura, no dato persistente a respaldar.
 - **Almacén de caché productivo:** `database`, que implementa `LockProvider` y ya tiene su migración. `file` sigue siendo válido; un backend sin `LockProvider` no.
 - **`Host`, protocolo reenviado y trusted proxies:** Laravel confía únicamente en rangos privados (`TRUSTED_PROXIES`, default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`); un valor con comodín se descarta. El API no publica puerto y solo es alcanzable a través del gateway, así que un cliente público nunca puede presentar una de esas direcciones. Se confían `X-Forwarded-For` y `X-Forwarded-Proto`; **`X-Forwarded-Host` NO se confía**, porque Caddy ya reenvía el `Host` original y confiar en la variante reenviada permitiría envenenar las URLs generadas. Verificado en local: con `X-Forwarded-Proto: https` sobre el `Host` real, Filament emite `https://lucianogonzalez.dev/...`; sin esta configuración emitía `http://`, lo que habría roto el panel detrás de TLS. Cubierto por `api/tests/Feature/TrustedProxyTest.php`.
 
   > **Nota para operaciones — IP del cliente y rate limiting.** Symfony recorre `X-Forwarded-For` de derecha a izquierda y se detiene en el primer salto no confiable. Cloudflare es una red pública, así que si el Caddy global no la trata explícitamente, el `request->ip()` que ven los rate limiters (`public-api` 60/min y `cv-download` 30/min, en `api/app/Providers/AppServiceProvider.php`) será **la IP del edge de Cloudflare, no la del visitante**, y todos los visitantes de un mismo PoP compartirán cupo. Para obtener la IP real, el Caddy global debe declarar Cloudflare en sus propios `trusted_proxies` y reenviar `header_up X-Forwarded-For {http.request.client_ip}`. Esto pertenece a operaciones; el repositorio no lo configura. No es una vulnerabilidad: la dirección sigue sin ser falsificable, solo es menos granular.
-- **Nombres GHCR:** `ghcr.io/gonzalez-luciano/portfolio-web`, `portfolio-api` y `portfolio-gateway`. MySQL usa la imagen oficial `mysql:8.4.11`, deliberadamente fijada a patch; no se construye una imagen propia de MySQL.
+- **Nombres GHCR:** `ghcr.io/gonzalez-luciano/portfolio-web`, `portfolio-api` y `portfolio-gateway`. MySQL usa la imagen oficial `mysql:8.4.13`, deliberadamente fijada a patch; no se construye una imagen propia de MySQL.
 - **Rutas no cacheadas:** no se ejecuta `route:cache`. `routes/web.php` y `routes/api.php` registran acciones closure, que Laravel no puede serializar. Sí se cachean configuración y vistas, en el arranque del contenedor, cuando las variables de entorno ya están presentes.
 
 ### Lo que el arranque del contenedor hace y no hace
@@ -476,7 +476,7 @@ Reglas:
 | `v0.9.2` | `bca7fb296e13219f40c2c73392e970e2f1101641` | `ghcr.io/gonzalez-luciano/portfolio-api:v0.9.2` | `sha256:003328d0a31d581a58d5fb76cce3e5a18f136202923c99835ad28996073ad5a5` | Schema hasta `2026_09_15_000005_add_location_to_profiles` (sin cambios desde `v0.9.0`) |
 | `v0.9.2` | `bca7fb296e13219f40c2c73392e970e2f1101641` | `ghcr.io/gonzalez-luciano/portfolio-gateway:v0.9.2` | `sha256:1c15da8f1a3d8bd4b3a398840f0d50263a402030c0a54afa3206d16714d1c576` | — |
 
-MySQL no se versiona con la release: usa la imagen oficial `mysql:8.4.11`.
+MySQL no se versiona con la release: usa la imagen oficial `mysql:8.4.13`.
 
 ## Handoff operativo de `v0.9.2`
 

@@ -26,7 +26,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: '24.18.0'
+          node-version: '24.23.0'
 
       - name: Validate repository and production contract
         run: node infra/validation/validate-repository.mjs
@@ -54,7 +54,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: '24.18.0'
+          node-version: '24.23.0'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
@@ -139,10 +139,10 @@ jobs:
         run: docker compose -f compose.yaml config --quiet
 
       - name: Validate gateway configuration
-        run: docker run --rm -v "$PWD/infra/caddy:/etc/portfolio:ro" caddy:2.11.4-alpine caddy validate --config /etc/portfolio/Caddyfile.production --adapter caddyfile
+        run: docker run --rm -v "$PWD/infra/caddy:/etc/portfolio:ro" caddy:2.11.9-alpine caddy validate --config /etc/portfolio/Caddyfile.production --adapter caddyfile
 
       - name: Validate static web runtime configuration
-        run: docker run --rm -v "$PWD/infra/docker/web:/etc/portfolio:ro" caddy:2.11.4-alpine caddy validate --config /etc/portfolio/Caddyfile --adapter caddyfile
+        run: docker run --rm -v "$PWD/infra/docker/web:/etc/portfolio:ro" caddy:2.11.9-alpine caddy validate --config /etc/portfolio/Caddyfile --adapter caddyfile
 
       # Building is not evidence that the runtime works. The stack is started
       # from empty volumes and the same smoke script operations runs after a

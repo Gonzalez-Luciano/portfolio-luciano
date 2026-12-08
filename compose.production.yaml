@@ -97,7 +97,7 @@ services:
   mysql:
     # Official image, deliberately pinned to a patch version. Never reachable
     # from the host: no published port and no membership in the front network.
-    image: mysql:8.4.11
+    image: mysql:8.4.13
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
       MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}

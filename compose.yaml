@@ -1,6 +1,6 @@
 services:
   gateway:
-    image: caddy:2.11.4-alpine
+    image: caddy:2.11.9-alpine
     ports:
       - "${GATEWAY_HOST:-127.0.0.1}:${GATEWAY_PORT:-8000}:80"
     volumes:
