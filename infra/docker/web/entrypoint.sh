@@ -38,10 +38,19 @@ has_control_chars() {
     [ "$(printf '%s' "$1" | tr -d '[:cntrl:]')" != "$1" ]
 }
 
-# Port must fit 0-65535 (the browser URL parser rejects anything larger).
+# Valid ports are 1-65535 (the browser URL parser rejects larger ones). Only
+# tests a port when the origin's authority actually carries one: a portless
+# origin such as https://host has no digits-only suffix after the last colon.
 port_out_of_range() {
-    port="${1##*:}"
-    [ "$port" != "$1" ] && [ "$port" -gt 65535 ]
+    authority="${1#*://}"
+    case "$authority" in
+        *:*) port="${authority##*:}" ;;
+        *) return 1 ;;
+    esac
+    case "$port" in
+        '' | *[!0-9]*) return 0 ;;
+    esac
+    [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]
 }
 
 analytics_off() {

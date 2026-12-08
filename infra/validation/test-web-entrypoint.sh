@@ -12,6 +12,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENTRYPOINT="${ROOT}/infra/docker/web/entrypoint.sh"
 PASS=0
 FAIL=0
+CR=$'\r'
 GOOD_ID="3f2b8c1e-5a47-4d9e-9b0a-1c2d3e4f5a6b"
 NIL_ID="00000000-0000-0000-0000-000000000000"
 
@@ -55,8 +56,10 @@ run_case "whitespace injection via host"      "https://a.example%20x/s.js"      
 
 run_case "embedded LF after a valid first line" $'https://ok.example
 ; script-src * ;x' "$GOOD_ID" "" no
-run_case "embedded CR"                        $'https://ok.example
-; script-src * ;x' "$GOOD_ID" "" no
+run_case "embedded CR (byte 0x0d)"            "https://ok.example${CR}; script-src * ;x"             "$GOOD_ID" "" no
+run_case "trailing CR"                        "https://analytics.lucianogonzalez.dev/script.js${CR}" "$GOOD_ID" "" no
+run_case "CR inside website id"               "https://analytics.lucianogonzalez.dev/script.js"      "${GOOD_ID}${CR}" "" no
+run_case "port 0"                             "https://analytics.lucianogonzalez.dev:0/s.js"         "$GOOD_ID" "" no
 run_case "trailing LF"                        $'https://analytics.lucianogonzalez.dev/script.js
 ' "$GOOD_ID" "" no
 run_case "TAB in url"                         $'https://ok.example/s.js	' "$GOOD_ID" "" no
@@ -70,6 +73,31 @@ run_case "IPv6 bracket host"                  "https://[::1]:8443/script.js"    
 run_case "port above 65535"                   "https://analytics.lucianogonzalez.dev:99999/s.js"     "$GOOD_ID" "" no
 run_case "url longer than 2048 chars"         "https://analytics.lucianogonzalez.dev/$(printf 'a%.0s' $(seq 2100))" "$GOOD_ID" "" no
 run_case "port 65535 accepted"                "https://analytics.lucianogonzalez.dev:65535/s.js"     "$GOOD_ID" "https://analytics.lucianogonzalez.dev:65535" yes
+
+# Valid configurations must log only the "analytics ENABLED" line on stderr
+# (no shell arithmetic/test noise such as "integer expression expected").
+quiet_case() {
+    local name="$1" url="$2" err
+    err="$(env -i PATH="$PATH" PORTFOLIO_WEB_ROOT="${sandbox}/www" UMAMI_TRACKER_URL="$url" UMAMI_WEBSITE_ID="$GOOD_ID"         sh "$ENTRYPOINT" true 2>&1 >/dev/null)"
+    if [ "$err" = "portfolio-web: analytics ENABLED" ]; then
+        printf 'PASS  %s
+' "$name"; PASS=$((PASS + 1))
+    else
+        printf 'FAIL  %s (stderr=[%s])
+' "$name" "$err"; FAIL=$((FAIL + 1))
+    fi
+}
+mkdir -p "${sandbox}/www"
+quiet_case "stderr clean for portless url" "https://analytics.lucianogonzalez.dev/script.js"
+quiet_case "stderr clean for ported url"   "https://analytics.lucianogonzalez.dev:8443/script.js"
+# Prove the CR fixture really is byte 0x0d rather than empty or a duplicate of LF.
+if [ "$(printf '%s' "$CR" | od -An -tx1 | tr -d ' ')" = "0d" ]; then
+    printf 'PASS  CR fixture is byte 0x0d
+'; PASS=$((PASS + 1))
+else
+    printf 'FAIL  CR fixture is not byte 0x0d
+'; FAIL=$((FAIL + 1))
+fi
 
 echo
 echo "passed: ${PASS}  failed: ${FAIL}"
