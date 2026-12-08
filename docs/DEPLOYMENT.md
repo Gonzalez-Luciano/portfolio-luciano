@@ -303,6 +303,12 @@ Después del deployment, ejecutado por `vps_ops_claude` y nunca por un agente de
 - MySQL no es alcanzable desde el host ni Internet;
 - el gateway es el único puerto publicado por el proyecto, sobre loopback.
 
+## Cabeceras de seguridad y HSTS
+
+El gateway interno del portfolio (`infra/caddy/Caddyfile.production`) añade en cada respuesta `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` y `Cross-Origin-Opener-Policy`; las rutas de administración llevan además su Content-Security-Policy. La Content-Security-Policy de los documentos del frontend la emite el runtime web. El gateway oculta la identidad del servidor de aplicación (Apache) y no la reenvía.
+
+El gateway **no** emite `Strict-Transport-Security`: habla HTTP plano en loopback y HSTS corresponde al borde TLS, administrado por operaciones (Cloudflare y/o el Caddy global). Recomendación para operaciones: activar en ese borde `Strict-Transport-Security: max-age=31536000; includeSubDomains`. `preload` solo tras una decisión deliberada (es difícil de revertir); el TLD `.dev` ya está precargado como HTTPS-only por los navegadores. Operaciones debe verificar además que ninguna de estas cabeceras salga duplicada desde el borde y el gateway.
+
 ## Logs
 
 - Laravel, el front y el gateway escriben a stdout/stderr o a destinos documentados compatibles con contenedores.
