@@ -7,6 +7,7 @@ use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ use Livewire\Livewire;
 use ReflectionProperty;
 use RuntimeException;
 use Tests\TestCase;
+use Throwable;
 
 /**
  * Locking tests (no production gap was found): with APP_DEBUG disabled neither
@@ -96,6 +98,7 @@ final class ProductionErrorSanitizationTest extends TestCase
 
         $response->assertStatus(500);
         $this->assertLeaksNothing($response->getContent());
+        $this->assertStringContainsString('Server Error', $response->getContent());
     }
 
     public function test_a_forced_exception_on_an_api_route_returns_only_the_generic_message(): void
@@ -144,6 +147,13 @@ final class ProductionErrorSanitizationTest extends TestCase
         config(['database.default' => 'mysql']);
         DB::purge('mysql');
 
+        $reported = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $event) use (&$reported): void {
+            if (($event->context['exception'] ?? null) instanceof Throwable) {
+                $reported[] = $event->context['exception'];
+            }
+        });
+
         try {
             $response = $this->get('/__b13/db-down');
         } finally {
@@ -152,6 +162,10 @@ final class ProductionErrorSanitizationTest extends TestCase
             config(['database.connections.mysql' => $original, 'database.default' => $originalDefault]);
             DB::purge('mysql');
         }
+
+        $this->assertNotEmpty($reported, 'The connection failure was expected to be reported.');
+        $this->assertInstanceOf(QueryException::class, $reported[0]);
+        $this->assertStringContainsString('Connection refused', $reported[0]->getMessage());
 
         $response->assertStatus(500);
         $body = $response->getContent();
@@ -187,11 +201,41 @@ final class ProductionErrorSanitizationTest extends TestCase
         }
     }
 
-    public function test_a_reported_exception_never_logs_submitted_password_fields(): void
+    public function test_dont_flash_is_effective_on_a_failed_validation_redirect(): void
     {
-        $logged = [];
-        Event::listen(MessageLogged::class, static function (MessageLogged $event) use (&$logged): void {
-            $logged[] = $event->message.' '.json_encode($event->context, JSON_PARTIAL_OUTPUT_ON_ERROR);
+        Route::middleware('web')->post('/__b13/form', static function (Request $request): never {
+            $request->validate(['email' => 'required']);
+            throw new RuntimeException('unreachable');
+        });
+
+        $this->post('/__b13/form', [
+            'name' => 'visible-name-b13',
+            'password' => 'flash-secret-b13',
+            'password_confirmation' => 'flash-secret-b13',
+            'current_password' => 'flash-old-secret-b13',
+        ])->assertSessionHasErrors('email');
+
+        $old = session()->get('_old_input');
+        $this->assertIsArray($old);
+        $this->assertSame('visible-name-b13', $old['name'] ?? null);
+        foreach (['password', 'password_confirmation', 'current_password'] as $field) {
+            $this->assertArrayNotHasKey($field, $old, "[{$field}] was flashed to the session.");
+        }
+    }
+
+    public function test_a_reported_exception_log_never_contains_submitted_password_values(): void
+    {
+        // Laravel's report context only carries the exception (and optional
+        // Context/user id), never request input. This locks that behaviour.
+        $records = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $event) use (&$records): void {
+            $records[] = [
+                'message' => $event->message,
+                'context' => $event->context,
+                'exception' => isset($event->context['exception']) && $event->context['exception'] instanceof Throwable
+                    ? $event->context['exception']::class
+                    : null,
+            ];
         });
 
         $this->post('/__b13/post-boom', [
@@ -200,13 +244,15 @@ final class ProductionErrorSanitizationTest extends TestCase
             'current_password' => 'typed-old-secret-b13',
         ])->assertStatus(500);
 
-        $this->assertNotEmpty($logged, 'The exception was expected to be reported.');
-        $joined = implode("\n", $logged);
+        $this->assertNotEmpty($records, 'The exception was expected to be reported.');
+        $this->assertContains(RuntimeException::class, array_column($records, 'exception'));
+
+        $joined = json_encode($records, JSON_PARTIAL_OUTPUT_ON_ERROR);
         $this->assertStringNotContainsString('typed-secret-b13', $joined);
         $this->assertStringNotContainsString('typed-old-secret-b13', $joined);
     }
 
-    public function test_a_failed_filament_login_does_not_write_the_typed_password_to_the_log(): void
+    public function test_a_failed_filament_login_is_rejected_and_logs_no_password(): void
     {
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
@@ -223,8 +269,10 @@ final class ProductionErrorSanitizationTest extends TestCase
         Livewire::test(Login::class)
             ->set('data.email', $admin->email)
             ->set('data.password', 'typed-wrong-password-b13')
-            ->call('authenticate');
+            ->call('authenticate')
+            ->assertHasErrors(['data.email']);
 
+        $this->assertGuest();
         $this->assertStringNotContainsString('typed-wrong-password-b13', implode("\n", $logged));
     }
 }
