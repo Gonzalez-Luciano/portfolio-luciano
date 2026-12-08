@@ -300,6 +300,18 @@ for (const variable of ['APP_KEY', 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD']) {
     `${variable} must stay a placeholder in .env.production.example`,
   );
 }
+// The admin session cookie is Secure by default in production; the override
+// exists only for plain-HTTP loopback checks.
+assert.match(
+  production,
+  /^ {6}SESSION_SECURE_COOKIE: \$\{SESSION_SECURE_COOKIE:-true\}$/m,
+  'compose.production.yaml must default SESSION_SECURE_COOKIE to true',
+);
+assert.match(
+  productionExample,
+  /^# SESSION_SECURE_COOKIE=true$/m,
+  '.env.production.example must document SESSION_SECURE_COOKIE',
+);
 // Public analytics values are not secrets, and an absent value means OFF.
 for (const variable of ['UMAMI_TRACKER_URL', 'UMAMI_WEBSITE_ID']) {
   assert.match(productionExample, new RegExp(`^${variable}=$`, 'm'), `${variable} must ship empty`);
