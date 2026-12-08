@@ -107,6 +107,12 @@ Compose no crea migraciones, seeds ni administradores por sí solo. La política
 docker compose exec api php artisan portfolio:bootstrap-admin
 ```
 
+Para rotar la contraseña de un administrador existente (por ejemplo, las credenciales iniciales), usar el comando interactivo equivalente. Requiere TTY, invalida las sesiones de ese usuario y aplica la misma política (mínimo 12 caracteres, máximo 72 bytes, distinta del email):
+
+```powershell
+docker compose exec api php artisan portfolio:reset-admin-password <email>
+```
+
 Fase 4 agrega un único seed opcional, explícito y nunca automático: `PortfolioContentSeeder`. No forma parte del bootstrap ni de ningún script; se ejecuta solo cuando alguien lo pide deliberadamente, típicamente para revisión editorial local:
 
 ```powershell

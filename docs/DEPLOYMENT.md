@@ -711,6 +711,14 @@ docker compose -f compose.production.yaml exec -u www-data api php artisan portf
 
 > **Ejecutar siempre como `www-data` (`-u www-data`).** `docker compose exec` corre como root por defecto. El disco `local` crea los directorios privados con modo `0700` y como dueño al proceso que los crea, así que la media creada por root queda inutilizable para Apache/PHP (`www-data`). `portfolio:import-initial-content` se niega a ejecutarse si no corre como `www-data` y dueño de ambas raíces de media. Para un stack ya afectado, la recuperación no destructiva es reiniciar el contenedor `api` (el entrypoint reaplica `chown -R www-data:www-data storage`). Nunca usar `chmod 777`.
 
+**Rotación de credenciales y política de contraseña.** Las credenciales iniciales deben rotarse tras el primer ingreso con un comando interactivo (requiere TTY, por eso `-it`; se niega a correr sin TTY y nunca lee la contraseña de argumentos, opciones ni entorno):
+
+```bash
+docker compose -f compose.production.yaml exec -it -u www-data api php artisan portfolio:reset-admin-password <email>
+```
+
+Pide la nueva contraseña oculta y su confirmación, solo actúa sobre un usuario existente con `is_admin`, rota el `remember_token` e invalida todas las sesiones de ese usuario (tabla `sessions`). Un email desconocido o de un usuario no administrador responde con el mismo mensaje genérico y no cambia nada. La política de contraseña (bootstrap y rotación) es solo de longitud: mínimo 12 caracteres, máximo 72 bytes (límite de bcrypt; los caracteres multibyte cuentan por bytes) y distinta del email; no hay reglas de composición.
+
 Después de esto el contenido sigue **sin publicar**: un humano revisa y publica
 desde Filament en `/admin`. Hasta entonces los endpoints públicos localizados
 responden `404` con el envelope documentado, que es el comportamiento correcto
