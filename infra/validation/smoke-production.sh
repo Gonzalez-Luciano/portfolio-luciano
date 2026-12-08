@@ -187,6 +187,12 @@ status  "favicon 32"                /favicon-32x32.png        200
 status  "favicon 16"                /favicon-16x16.png        200
 status  "apple touch icon"          /apple-touch-icon.png     200
 
+echo "-- social card --"
+status  "social image"              /social/luciano-gonzalez-social.jpg 200
+header  "social image is jpeg"      /social/luciano-gonzalez-social.jpg 'Content-Type: image/jpeg'
+body    "spanish og:image"          /                         'og:image" content="https://lucianogonzalez.dev/social/luciano-gonzalez-social.jpg"'
+body    "english og:image"          /en                       'og:image" content="https://lucianogonzalez.dev/social/luciano-gonzalez-social.jpg"'
+
 echo "-- not found --"
 status  "unknown page"              /this-page-does-not-exist 404
 body    "unknown page body"         /this-page-does-not-exist 'Página no encontrada'

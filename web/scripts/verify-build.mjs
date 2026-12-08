@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { readJpegInfo } from './lib/jpeg.mjs'
+import { findMissingAssets } from './lib/shell-assets.mjs'
 
 const dist = join(process.cwd(), 'dist')
 const read = (file) => readFileSync(join(dist, file), 'utf8')
@@ -95,7 +97,16 @@ const output = outputFiles(dist).filter((file) => statSync(file).isFile()).map((
 assert(!output.includes('VITE_'), 'build must not contain a VITE_ analytics value')
 assert(!/[0]{8}-[0]{4}-[0]{4}-[0]{4}-[0]{12}/.test(output), 'build must not contain a nil UUID')
 
+for (const [name, html] of [['es', es], ['en', en]]) {
+  const missing = findMissingAssets(html, (path) => existsSync(join(dist, path)))
+  assert.deepEqual(missing, [], `${name} shell references assets missing from dist: ${missing.join(', ')}`)
+}
+
 if (existsSync(socialImage)) {
+  const info = readJpegInfo(readFileSync(socialImage))
+  assert.equal(info.width, 1200, 'social image width')
+  assert.equal(info.height, 630, 'social image height')
+  assert.equal(info.hasExif, false, 'social image must not carry EXIF metadata')
   const image = 'https://lucianogonzalez.dev/social/luciano-gonzalez-social.jpg'
   for (const html of [es, en]) {
     assert(html.includes(`<meta property="og:image" content="${image}">`), 'OG image is missing')
