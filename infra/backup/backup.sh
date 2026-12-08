@@ -15,12 +15,17 @@
 # throwaway container (default image: the project's own api image, already
 # local; override with PORTFOLIO_BACKUP_HELPER_IMAGE).
 #
+# The output directory and artifacts are owner-only (umask 077, dir 0700).
+#
 # Any failure exits non-zero and removes the partial output directory.
 # Only projects named portfolio-v1-* are accepted unless
 # PORTFOLIO_BACKUP_ALLOW_ANY_PROJECT=1 is set; operations adapts paths,
 # schedule, retention and offsite copy outside this repository.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
+# Artifacts hold the admin hash, sessions, drafts and private media: owner-only
+# (dir 0700, files 0600). Host-side redirects create every file, so the umask applies.
+umask 077
 
 PROJECT="${1:-}"
 OUT="${2:-}"
@@ -78,6 +83,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$OUT"
+chmod 700 "$OUT"
 
 echo "backup: dumping database of ${PROJECT}"
 docker exec -i "$MYSQL_ID" sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysqldump --single-transaction --routines --no-tablespaces --default-character-set=utf8mb4 -u"$MYSQL_USER" "$MYSQL_DATABASE"' \

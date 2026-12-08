@@ -4,7 +4,7 @@
 # Usage: bash infra/validation/backup-restore-test.sh
 #
 # Creates and destroys ONLY the compose projects portfolio-v1-bkp-a and
-# portfolio-v1-bkp-b, on loopback port 28000 (never the production port),
+# portfolio-v1-bkp-b, on loopback port 28000 (override: BKP_TEST_PORT; image tags: GATEWAY_IMAGE/WEB_IMAGE/API_IMAGE; never the production port),
 # one at a time. All secrets are random, live in a temporary env file outside
 # the repository and are deleted on exit. Prints a PASS/FAIL summary and exits
 # non-zero on any failure. It never contacts production.
@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 A="portfolio-v1-bkp-a"
 B="portfolio-v1-bkp-b"
-PORT=28000
+PORT="${BKP_TEST_PORT:-28000}"
 BASE="http://127.0.0.1:${PORT}"
 
 hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
@@ -39,6 +39,10 @@ umask 077
     echo "MYSQL_USER=portfolio"
     echo "MYSQL_PASSWORD=$(openssl rand -hex 16)"
     echo "MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)"
+    # Optional: test specific image tags instead of the *:local ones.
+    [ -n "${GATEWAY_IMAGE:-}" ] && echo "GATEWAY_IMAGE=${GATEWAY_IMAGE}"
+    [ -n "${WEB_IMAGE:-}" ] && echo "WEB_IMAGE=${WEB_IMAGE}"
+    [ -n "${API_IMAGE:-}" ] && echo "API_IMAGE=${API_IMAGE}"
 } > "$ENV_FILE"
 
 dc() {
@@ -133,10 +137,30 @@ record "A baseline recorded" PASS "api=${HASH_API_A:0:12}"
 
 stage "A: backup"
 T0=$SECONDS
-bash "$ROOT/infra/backup/backup.sh" "$A" "$BK" || die "backup.sh succeeds"
+# Run under a permissive caller umask: the script itself must make the artifacts private.
+( umask 022; bash "$ROOT/infra/backup/backup.sh" "$A" "$BK" ) || die "backup.sh succeeds"
 record "backup.sh succeeds" PASS "$((SECONDS - T0))s"
 ls -l "$BK"
 check "backup produces the four artifacts" bash -c "cd '$BK' && ls mysql.sql.gz api_private_media.tar.gz api_public_media.tar.gz MANIFEST.sha256"
+# Artifact permissions. Docker Desktop bind mounts and NTFS (Git Bash) do not
+# honour POSIX modes, so first probe whether this filesystem does. If it does,
+# assert the real modes; if not, assert the umask guard statically (it must come
+# before the first mkdir/write in backup.sh) and say so.
+# Probe: the filesystem honours the umask only if a permissive umask yields 0644
+# and a strict one 0600 (NTFS/Git Bash derives modes from inherited ACLs instead).
+PROBE="$WORK/modeprobe"; mkdir "$PROBE"
+( umask 022; : > "$PROBE/loose" ); ( umask 077; : > "$PROBE/strict" )
+if [ "$(stat -c %a "$PROBE/loose" 2>/dev/null)" = "644" ] && [ "$(stat -c %a "$PROBE/strict" 2>/dev/null)" = "600" ]; then
+    echo "info: filesystem honours modes; asserting real modes"
+    [ "$(stat -c %a "$BK")" = "700" ] && record "backup out-dir is 0700" PASS || record "backup out-dir is 0700" FAIL "$(stat -c %a "$BK")"
+    BADART="$(cd "$BK" && for f in mysql.sql.gz api_private_media.tar.gz api_public_media.tar.gz MANIFEST.sha256; do [ "$(stat -c %a "$f")" = "600" ] || echo "$f"; done)"
+    [ -z "$BADART" ] && record "backup artifacts are 0600" PASS || record "backup artifacts are 0600" FAIL "$BADART"
+else
+    echo "info: filesystem ignores modes (NTFS/Git Bash); asserting the umask guard statically"
+    UL="$(grep -n '^umask 077' "$ROOT/infra/backup/backup.sh" | head -n1 | cut -d: -f1)"
+    FW="$(grep -n 'mkdir -p "\$OUT"' "$ROOT/infra/backup/backup.sh" | head -n1 | cut -d: -f1)"
+    [ -n "$UL" ] && [ -n "$FW" ] && [ "$UL" -lt "$FW" ] && record "backup.sh sets umask 077 before creating anything (static; modes not honoured here)" PASS || record "backup.sh sets umask 077 before creating anything (static; modes not honoured here)" FAIL
+fi
 check "backup refuses a non-empty output directory" bash -c "! bash '$ROOT/infra/backup/backup.sh' '$A' '$BK'"
 check "backup refuses a project outside portfolio-v1-*" bash -c "! bash '$ROOT/infra/backup/backup.sh' portfolio-other '$WORK/never'"
 [ ! -e "$WORK/never" ] || record "refused backup left nothing behind" FAIL
