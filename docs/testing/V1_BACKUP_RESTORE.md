@@ -10,7 +10,7 @@ Scripts probados: `infra/backup/backup.sh <proyecto> <salida>` y `infra/backup/r
 
 ## Resultados (ejecución 2026-12-08, Windows 11 + Docker Desktop, MySQL 8.4.13)
 
-Resultado global: **43 PASS / 0 FAIL**, duración total 169 s.
+Resultado global: **54 PASS / 0 FAIL**, duración total 177 s (tras la ronda de correcciones; antes 43/43 en 169 s).
 
 | Etapa | Duración aprox. |
 |---|---|
@@ -53,6 +53,19 @@ Se recrea B vacío, se restauran base y media privada y el volumen `api_public_m
 | `backup.sh` con directorio de salida no vacío: rechaza | PASS |
 | `backup.sh` y `restore.sh` con proyecto fuera de `portfolio-v1-*`: rechazan (exit 2) antes de usar Docker | PASS |
 | Teardown: sin contenedores ni volúmenes remanentes de los dos proyectos | PASS |
+
+### Ronda de correcciones: guardas que fallan cerradas
+
+Se añadieron casos que primero fallaron (RED: 4 FAIL sobre el código anterior) y luego pasan:
+
+| Caso | Resultado |
+|---|---|
+| Dump truncado pero con MANIFEST válido (re-hasheado) y `restore --force`: aborta antes de borrar; los conteos y el valor no ASCII siguen intactos | PASS |
+| Sonda de "destino vacío" que falla (usuario de la aplicación bloqueado): el restore aborta sin importar (antes continuaba) | PASS |
+| Directorio de salida vacío preexistente sobrevive a un backup fallido (queda vacío); el creado por el script se elimina | PASS |
+| Valor utf8mb4 (acentos, símbolo, emoji) en el perfil sintético hace ida y vuelta por el backup/restore | PASS |
+
+Ventana residual documentada: con `--force`, si la importación falla después de vaciar el destino, este queda vacío o parcial y el script lo indica (exit 5); no hay importación de prueba en una base scratch porque el usuario de la aplicación no puede crear bases.
 
 ## Decisiones
 

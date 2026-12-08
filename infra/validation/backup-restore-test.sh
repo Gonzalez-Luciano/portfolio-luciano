@@ -20,7 +20,7 @@ BASE="http://127.0.0.1:${PORT}"
 
 hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || { echo "FAILED: cannot create a temporary directory." >&2; exit 1; }
 ENV_FILE="$WORK/disposable.env"
 LOG="$WORK/compose.log"
 BK="$WORK/backup"
@@ -110,6 +110,12 @@ stage "A: synthetic content"
 SEED="$(bash "$HERE/seed-synthetic.sh" "$A" 2>&1)" || { echo "$SEED"; die "A seed synthetic content"; }
 record "A seed synthetic content" PASS "$SEED"
 
+stage "A: non-ASCII round-trip value (disposable database only)"
+UTF_HEX="636166C3A920E298952020F09F9A8020C391616E64C3BA"  # utf8mb4: accents, a BMP symbol and an emoji
+printf "UPDATE profiles SET short_summary_es = CONVERT(UNHEX('%s') USING utf8mb4) WHERE singleton_key = 'default';" "$UTF_HEX"     | docker exec -i "$(cid "$A" mysql)" sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --default-character-set=utf8mb4 -u"$MYSQL_USER" "$MYSQL_DATABASE"'     && record "A non-ASCII summary written" PASS || die "A non-ASCII summary written"
+utf_hex() { docker exec "$(cid "$1" mysql)" sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -N -B -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "SELECT HEX(short_summary_es) FROM profiles WHERE singleton_key = \"default\""'; }
+[ "$(utf_hex "$A")" = "$UTF_HEX" ] && record "A non-ASCII value stored as utf8mb4" PASS || die "A non-ASCII value stored as utf8mb4"
+
 stage "A: record baseline"
 BODY_A="$(curl -fsS "${BASE}/api/v1/es/projects")"
 HASH_API_A="$(printf '%s' "$BODY_A" | sha256sum | cut -d' ' -f1)"
@@ -135,6 +141,13 @@ check "backup refuses a non-empty output directory" bash -c "! bash '$ROOT/infra
 check "backup refuses a project outside portfolio-v1-*" bash -c "! bash '$ROOT/infra/backup/backup.sh' portfolio-other '$WORK/never'"
 [ ! -e "$WORK/never" ] || record "refused backup left nothing behind" FAIL
 
+mkdir "$WORK/preexisting-empty"
+PORTFOLIO_BACKUP_HELPER_IMAGE="portfolio-missing.invalid/x:none" bash "$ROOT/infra/backup/backup.sh" "$A" "$WORK/preexisting-empty" >/dev/null 2>&1 && RC=0 || RC=$?
+[ "$RC" -ne 0 ] && record "failing backup exits non-zero" PASS "exit $RC" || record "failing backup exits non-zero" FAIL
+[ -d "$WORK/preexisting-empty" ] && [ -z "$(ls -A "$WORK/preexisting-empty")" ] && record "pre-existing empty out-dir survives a failed backup, emptied" PASS || record "pre-existing empty out-dir survives a failed backup, emptied" FAIL
+PORTFOLIO_BACKUP_HELPER_IMAGE="portfolio-missing.invalid/x:none" bash "$ROOT/infra/backup/backup.sh" "$A" "$WORK/created-by-script" >/dev/null 2>&1 && RC=0 || RC=$?
+[ "$RC" -ne 0 ] && [ ! -e "$WORK/created-by-script" ] && record "script-created out-dir is removed after a failed backup" PASS || record "script-created out-dir is removed after a failed backup" FAIL
+
 stage "A: destroy (down -v)"
 dc "$A" down -v --remove-orphans >>"$LOG" 2>&1 || die "A down -v"
 record "A destroyed with volumes" PASS
@@ -154,6 +167,14 @@ echo "$OUT" | tail -n 3
 [ -z "$(vol_run "$B" api_private_media 'find /data -mindepth 1 ! -path /data/.gitignore | head -n1')" ] && record "tampered restore changed nothing in the media volume" PASS || record "tampered restore changed nothing in the media volume" FAIL
 OUT="$(bash "$ROOT/infra/backup/restore.sh" portfolio-other "$BK" 2>&1)"; RC=$?
 [ "$RC" -ne 0 ] && echo "$OUT" | grep -q 'portfolio-v1-' && record "restore refuses a project outside portfolio-v1-*" PASS "exit $RC" || record "restore refuses a project outside portfolio-v1-*" FAIL "exit $RC"
+
+mroot() { docker exec "$(cid "$B" mysql)" sh -c "MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" exec mysql -uroot -e \"ALTER USER \\\"\$MYSQL_USER\\\"@\\\"%\\\" ACCOUNT $1\""; }
+mroot LOCK >/dev/null 2>&1 || record "locked the app database user" FAIL
+OUT="$(bash "$ROOT/infra/backup/restore.sh" "$B" "$BK" 2>&1)"; RC=$?
+echo "$OUT" | tail -n 3
+mroot UNLOCK >/dev/null 2>&1 || record "unlocked the app database user" FAIL
+if [ "$RC" -ne 0 ] && ! echo "$OUT" | grep -q 'restore: importing'; then record "emptiness probe failure aborts restore (fail closed)" PASS "exit $RC"; else record "emptiness probe failure aborts restore (fail closed)" FAIL "exit $RC"; fi
+[ "$(table_total "$B")" = "0" ] && record "probe-failure restore changed nothing" PASS || record "probe-failure restore changed nothing" FAIL
 
 stage "B: restore (full)"
 T0=$SECONDS
@@ -181,6 +202,7 @@ BADMODE="$( { file_modes "$B" api_private_media; file_modes "$B" api_public_medi
 stage "B: restart api and verify over HTTP"
 dc "$B" restart api >>"$LOG" 2>&1 && up "$B" || die "B api restarts healthy"
 record "B api restarts healthy" PASS
+[ "$(utf_hex "$B")" = "$UTF_HEX" ] && record "non-ASCII (utf8mb4) value round-trips" PASS || record "non-ASCII (utf8mb4) value round-trips" FAIL
 check "api health /up OK" curl -fsS "${BASE}/up"
 HASH_API_B="$(api_hash)"
 [ "$HASH_API_A" = "$HASH_API_B" ] && record "projects API body hash equal" PASS "${HASH_API_B:0:12}" || record "projects API body hash equal" FAIL
@@ -195,6 +217,18 @@ file_hashes "$B" api_private_media > "$WORK/priv_b2.txt"
 file_hashes "$B" api_public_media > "$WORK/pub_b2.txt"
 check "after --force the private media hashes still equal the source" diff "$WORK/priv_a.txt" "$WORK/priv_b2.txt"
 check "after --force the public media hashes still equal the source" diff "$WORK/pub_a.txt" "$WORK/pub_b2.txt"
+
+stage "B: valid-manifest but truncated dump must abort --force BEFORE wiping"
+mkdir "$WORK/badtrailer"
+cp "$BK/api_private_media.tar.gz" "$BK/api_public_media.tar.gz" "$WORK/badtrailer/"
+gzip -dc "$BK/mysql.sql.gz" | head -c 2000 | gzip -c > "$WORK/badtrailer/mysql.sql.gz"
+( cd "$WORK/badtrailer" && sha256sum mysql.sql.gz api_private_media.tar.gz api_public_media.tar.gz > MANIFEST.sha256 )
+OUT="$(bash "$ROOT/infra/backup/restore.sh" "$B" "$WORK/badtrailer" --force 2>&1)"; RC=$?
+echo "$OUT" | tail -n 3
+table_counts "$B" > "$WORK/counts_b4.txt"
+[ "$RC" -ne 0 ] && record "truncated dump (valid manifest) aborts --force restore" PASS "exit $RC" || record "truncated dump (valid manifest) aborts --force restore" FAIL "exit $RC"
+check "database untouched after the aborted --force restore" diff "$WORK/counts_a.txt" "$WORK/counts_b4.txt"
+[ "$(utf_hex "$B")" = "$UTF_HEX" ] && record "non-ASCII value intact after the aborted --force restore" PASS || record "non-ASCII value intact after the aborted --force restore" FAIL
 
 stage "SECOND CASE: public media volume left empty"
 dc "$B" down -v --remove-orphans >>"$LOG" 2>&1 || die "B down -v (second case)"

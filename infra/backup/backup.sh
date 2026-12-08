@@ -62,8 +62,20 @@ for v in api_private_media api_public_media; do
     }
 done
 
+# Remove only what this script created: the directory itself when it made it,
+# otherwise just the artifacts it may have written into a pre-existing empty one.
 OK=0
-cleanup() { [ "$OK" = "1" ] || { rm -rf "$OUT"; echo "FAILED: backup incomplete; '${OUT}' removed." >&2; }; }
+CREATED=0
+[ -d "$OUT" ] || CREATED=1
+cleanup() {
+    [ "$OK" = "1" ] && return 0
+    if [ "$CREATED" = "1" ]; then
+        rm -rf "$OUT"
+    else
+        ( cd "$OUT" && rm -f mysql.sql.gz api_private_media.tar.gz api_public_media.tar.gz MANIFEST.sha256 )
+    fi
+    echo "FAILED: backup incomplete; partial artifacts removed from '${OUT}'." >&2
+}
 trap cleanup EXIT
 mkdir -p "$OUT"
 
