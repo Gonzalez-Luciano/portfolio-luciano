@@ -5,8 +5,8 @@
 # Usage: infra/validation/seed-synthetic.sh <compose-project>
 #
 # Safety: only compose projects named portfolio-v1-* are accepted, and the
-# script refuses to write when the database already holds any published
-# content. Never run it against persistent data. It prints no secrets.
+# script refuses to write when the database already holds ANY content (rows in
+# any content table, or a non-pristine Profile/Site singleton), draft or not. Never run it against persistent data. It prints no secrets.
 #
 # The api container is located through its Docker Compose labels, so no
 # environment file is needed and no other project can be reached.
@@ -64,14 +64,15 @@ run_fixture() {
 }
 
 CHECK="$(run_fixture check 2>&1)" || { echo "$CHECK" >&2; echo "FAILED: could not inspect the database." >&2; exit 1; }
-ROWS="$(printf '%s\n' "$CHECK" | sed -n 's/.*SYNTHETIC_PUBLISHED_ROWS=\([0-9]*\).*/\1/p' | tail -n1)"
+ROWS="$(printf '%s\n' "$CHECK" | sed -n 's/.*SYNTHETIC_EXISTING_CONTENT=\([0-9]*\).*/\1/p' | tail -n1)"
 if [ -z "$ROWS" ]; then
     echo "$CHECK" >&2
-    echo "FAILED: could not determine the published row count." >&2
+    echo "FAILED: could not determine whether the database is empty." >&2
     exit 1
 fi
 if [ "$ROWS" != "0" ]; then
-    echo "REFUSED: project '${PROJECT}' already holds ${ROWS} published row(s); the synthetic fixture only runs on an empty disposable database." >&2
+    DETAIL="$(printf '%s\n' "$CHECK" | sed -n 's/.*SYNTHETIC_EXISTING_CONTENT=[0-9]* //p' | tail -n1)"
+    echo "REFUSED: project '${PROJECT}' already holds content (${DETAIL}); the synthetic fixture only runs on a freshly migrated, empty disposable database." >&2
     exit 3
 fi
 

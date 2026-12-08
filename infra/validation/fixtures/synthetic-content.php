@@ -10,7 +10,7 @@
  * No content here belongs to a real person, employer or client.
  *
  * Environment: SYNTHETIC_ASSET_DIR (directory made by make-assets.sh),
- * SYNTHETIC_MODE=check|seed. `check` only prints the published-row count.
+ * SYNTHETIC_MODE=check|seed. `check` only reports existing content.
  */
 
 use App\Domain\Content\Actions\PublishContent;
@@ -43,25 +43,51 @@ use App\Models\WorkPrinciple;
 use Illuminate\Http\UploadedFile;
 
 (function (): void {
-    $publishable = [
-        Profile::class, SiteConfiguration::class, Experience::class, WorkCase::class, Project::class,
+    // Collection tables: ANY row, whatever its status, is existing content.
+    $collections = [
+        Experience::class, ExperienceHighlight::class, WorkCase::class, Project::class, ProjectImage::class,
         Technology::class, ExpertiseArea::class, WorkPrinciple::class, EducationEntry::class,
         Language::class, ProfessionalLink::class, CvDocument::class,
     ];
+    // Singletons: the migration creates one empty draft row each. They only
+    // count as "empty" while that row is pristine (every editorial/asset
+    // column null, still a hidden draft).
+    $singletons = [Profile::class, SiteConfiguration::class];
+    $structural = ['id', 'singleton_key', 'status', 'is_visible', 'published_at', 'created_at', 'updated_at'];
 
-    $existing = 0;
-    foreach ($publishable as $model) {
-        $existing += $model::query()->where('status', PublicationStatus::Published)->count();
+    $found = [];
+    foreach ($collections as $model) {
+        $count = $model::query()->count();
+        if ($count > 0) {
+            $found[] = class_basename($model)." ({$count} row(s))";
+        }
+    }
+    foreach ($singletons as $model) {
+        $rows = $model::query()->get();
+        $pristine = $rows->count() === 1;
+        foreach ($rows as $row) {
+            $attributes = $row->getAttributes();
+            $pristine = $pristine
+                && ($attributes['status'] ?? null) === PublicationStatus::Draft->value
+                && ! (bool) ($attributes['is_visible'] ?? false)
+                && ($attributes['published_at'] ?? null) === null
+                && array_filter(array_diff_key($attributes, array_flip($structural)), static fn ($value): bool => $value !== null && $value !== '') === [];
+        }
+        if (! $pristine) {
+            $found[] = class_basename($model).' (not a pristine empty singleton)';
+        }
     }
 
     if (getenv('SYNTHETIC_MODE') === 'check') {
-        echo 'SYNTHETIC_PUBLISHED_ROWS='.$existing."\n";
+        echo 'SYNTHETIC_EXISTING_CONTENT='.count($found).' '.implode(', ', $found)."
+";
 
         return;
     }
 
-    if ($existing > 0) {
-        fwrite(STDERR, "REFUSED: the database already holds {$existing} published row(s); the synthetic fixture only runs on an empty disposable database.\n");
+    if ($found !== []) {
+        fwrite(STDERR, 'REFUSED: the database already holds content ('.implode(', ', $found)."); the synthetic fixture only runs on a freshly migrated, empty disposable database.
+");
         exit(3);
     }
 
