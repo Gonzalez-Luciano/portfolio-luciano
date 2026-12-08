@@ -30,6 +30,8 @@
 		>X-Frame-Options "DENY"
 		>Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=()"
 		>Cross-Origin-Opener-Policy "same-origin"
+		# Never forward the upstream application server identity (Apache).
+		-Server
 	}
 
 	handle /__gateway/health {

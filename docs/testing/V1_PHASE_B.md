@@ -79,7 +79,7 @@ Las reglas nuevas de subida temporal de Livewire (`required|file|max:8192|mimety
 
 ## Limitaciones abiertas
 
-- El encabezado `Server: Apache/2.4.71 (Debian)` aparece en las respuestas servidas por Laravel (`/api/v1`, `/admin/login`, CV). Es divulgación de versión menor; el gateway no lo elimina (las rutas servidas por Caddy muestran `Server: Caddy`).
+- Corregido tras la revisión independiente: el api oculta su identidad (`ServerTokens Prod`, `ServerSignature Off`, `TraceEnable Off` en `apache-vhost.conf`) y el gateway elimina la cabecera `Server` (`-Server`). `smoke-production.sh` comprueba que las páginas de error generadas por Apache (TRACE, `/storage/`) y las cabeceras de `/api/v1`, `/admin/login` y el CV no contienen `Apache` ni `Debian`.
 - El pipeline de CI y la imagen real publicada en GHCR no se ejecutaron aquí; esta verificación es local.
 - No se probó HSTS ni el comportamiento TLS: pertenecen al Caddy global y Cloudflare de operaciones.
 - Un contenedor de pruebas necesita `composer install` previo en un volumen `api_vendor` vacío.
