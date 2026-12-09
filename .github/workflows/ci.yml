@@ -78,6 +78,105 @@ jobs:
       - name: Verify build output contract
         run: pnpm verify:build -- --require-social
 
+      # Browser binaries are cached per Playwright version (lockfile hash). The
+      # system dependencies are installed on every run because they live outside
+      # the cached directory.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+
+      # Mocked-API suites (states, accessibility, motion) on Chromium and mobile
+      # Chromium only. Firefox, WebKit and mobile WebKit run LOCALLY, not in CI:
+      # they triple the install and run time of every push and Playwright's
+      # WebKit is not Safari anyway, so the added signal does not justify the
+      # cost. The motion CPU-throttle tests are Chromium-only by design.
+      - name: End-to-end and accessibility (mocked API)
+        run: pnpm exec playwright test e2e/states.spec.ts e2e/a11y.spec.ts e2e/motion.spec.ts --project=chromium --project=mobile-chromium
+
+      # Mocked suites handle no secrets, so their report and traces are safe to keep.
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-mocked
+          path: |
+            web/playwright-report
+            web/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  e2e-runtime:
+    name: Runtime end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+
+    # infra/validation/e2e-runtime.sh builds and starts its OWN disposable
+    # production stack (compose project portfolio-v1-e2e on a loopback port)
+    # with random secrets generated at run time, synthetic content and a
+    # disposable administrator, runs the runtime Playwright suites against it
+    # and removes everything on exit. No repository or host secret is involved.
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.23.0'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Chromium only in CI (public + admin + runtime accessibility specs);
+      # Firefox and WebKit stay local to keep the job bounded.
+      - name: Runtime end-to-end (Chromium)
+        working-directory: .
+        run: bash infra/validation/e2e-runtime.sh --project=chromium
+
+      # The admin spec turns trace, video and screenshots OFF, so the
+      # disposable administrator password never reaches these files. The
+      # remaining specs handle only synthetic public content.
+      - name: Upload Playwright runtime report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-runtime
+          path: |
+            web/playwright-report-runtime
+            web/test-results-runtime
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Ensure no end-to-end containers remain
+        if: always()
+        working-directory: .
+        run: |
+          docker ps -a --filter label=com.docker.compose.project=portfolio-v1-e2e --format '{{.Names}}' | xargs -r docker rm -f
+          docker volume ls -q --filter label=com.docker.compose.project=portfolio-v1-e2e | xargs -r docker volume rm -f
+          docker network ls -q --filter label=com.docker.compose.project=portfolio-v1-e2e | xargs -r docker network rm
+
   backend:
     name: Backend
     runs-on: ubuntu-latest

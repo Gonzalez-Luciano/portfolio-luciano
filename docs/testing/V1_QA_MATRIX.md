@@ -17,6 +17,10 @@ Esqueleto de la matriz de QA de la Fase 10 del `ROADMAP.md`. Las filas son los �
 5. **Touch, touchpad y rotación reales son manuales.** Las pruebas simulan: rueda del ratón, deltas pequeños continuos, teclado, eventos táctiles CDP (solo Chromium móvil) y cambios de viewport. No sustituyen un dedo, un touchpad ni un giro físico.
 6. Las mediciones de CPU throttling son de un solo equipo de desarrollo (Windows, Chromium de Playwright, headless): son un detector de regresiones catastróficas, no un presupuesto de rendimiento ni una puntuación tipo Lighthouse.
 
+## CI
+
+Definido en `.github/workflows/ci.yml`, **aún no ejecutado en GitHub (push pendiente)**: las suites con API simulada (`states`, `a11y`, `motion`) corren en `chromium` y `mobile-chromium`, y el job `Runtime end-to-end` corre `e2e-runtime.sh --project=chromium` (29 pruebas en local). Firefox, WebKit y mobile-webkit son solo locales para acotar el tiempo de CI. Verificación local de esos mismos comandos: 238 pasadas, 16 omitidas (mocked) y 29 pasadas (runtime).
+
 ## Frontend
 
 | Ítem | Evidencia automatizada | Navegadores cubiertos | Evidencia manual de Luciano | Estado |

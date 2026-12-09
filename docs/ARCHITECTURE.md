@@ -820,6 +820,21 @@ El análisis estático del API usa Larastan (`~3.16.0`, PHPStan 2.x) en `api/php
 > repositorio y no se agregó tooling nuevo solo para completar la lista.
 > Corresponden a Fases 9 y 10, que siguen OPEN.
 
+> **Definición actual de CI (Fase 10, rama `feat/v1.0.0-release-readiness`).**
+> `.github/workflows/ci.yml` define además: oxlint, Pint, Larastan nivel 1,
+> gitleaks sobre todo el historial, `composer audit` y `pnpm audit`; las suites
+> Playwright con API simulada (`states`, `a11y`, `motion`) en Chromium y
+> Chromium móvil; y un job `Runtime end-to-end` que levanta un stack productivo
+> desechable (`portfolio-v1-e2e`) y ejecuta las suites de runtime (públicas,
+> administración y accesibilidad) en Chromium. Firefox, WebKit y WebKit móvil
+> se ejecutan solo en local: triplicarían el tiempo de cada push y el WebKit de
+> Playwright no es Safari. Los reportes de Playwright se suben como artefacto
+> solo si el job falla (7 días); el spec de administración desactiva trazas,
+> video y capturas para no filtrar la contraseña desechable.
+>
+> **Estado real: definido, aún no ejecutado en GitHub (push pendiente).** Hasta
+> que corra y quede verde no debe afirmarse que CI pasa.
+
 El workflow de release, disparado por un tag versionado sobre `main`, publica las imágenes productivas en GHCR identificables por versión y commit SHA, y sus digests quedan registrados en `docs/DEPLOYMENT.md`.
 
 CI y release nunca acceden al VPS, no contienen secretos del host ni de Cloudflare y no despliegan.
