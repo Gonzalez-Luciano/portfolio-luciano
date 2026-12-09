@@ -18,6 +18,8 @@
 /web/.pnpm-store
 /web/dist
 /web/coverage
+/web/test-results
+/web/playwright-report
 
 # Backend dependencies and generated Laravel runtime output.
 /api/vendor
