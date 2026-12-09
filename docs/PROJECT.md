@@ -136,7 +136,7 @@ Orden de prioridad:
 5. Automatizaciones y procesos programados.
 6. Mantenimiento de sistemas existentes.
 
-Posibles casos anonimizados:
+Posibles casos (desde 2026-12-09 la anonimización es opcional, a discreción de Luciano):
 
 - Integración con API de pagos.
 - Sincronización de pagos y estados.

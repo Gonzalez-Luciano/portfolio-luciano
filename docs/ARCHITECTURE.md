@@ -357,7 +357,7 @@ Fase 4 agrega seis endpoints públicos localizados (`GET /api/v1/{locale}/profil
 
 ### Experience
 
-- Empresa o etiqueta anonimizada.
+- Nombre de la empresa o etiqueta, a discreción de Luciano (política abierta desde 2026-12-09).
 - Rol.
 - Fechas.
 - Resumen.
@@ -863,7 +863,7 @@ La Fase 3 creó el entorno Compose completo de desarrollo/pruebas y límites com
 - Uploads validados.
 - API pública limitada.
 - Errores de producción sin traces internos.
-- Información profesional sensible anonimizada.
+- Nunca se publican datos técnicos sensibles, datos personales de terceros ni credenciales; nombrar empleadores y proveedores reales es decisión de Luciano.
 - `.env` fuera de Git.
 - Puerto MySQL no publicado.
 - Gateway enlazado a loopback del host.
