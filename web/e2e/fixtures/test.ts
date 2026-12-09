@@ -1,8 +1,8 @@
-import { expect, test as base } from '@playwright/test'
+import { expect, test as base, type ConsoleMessage } from '@playwright/test'
 
 type Guard = {
-  /** Console error messages matching one of these are expected (e.g. a deliberately mocked 503). */
-  allowConsole: RegExp[]
+  /** Console errors for which one of these returns true are expected (e.g. a deliberately mocked 503). */
+  allowConsole: ((message: ConsoleMessage) => boolean)[]
 }
 
 /**
@@ -12,13 +12,13 @@ type Guard = {
 export const test = base.extend<{ guard: Guard }>({
   guard: [
     async ({ page }, use) => {
-      const allowConsole: RegExp[] = []
+      const allowConsole: Guard['allowConsole'] = []
       const problems: string[] = []
       page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
       page.on('console', (message) => {
         if (message.type() !== 'error') return
         const text = message.text()
-        if (allowConsole.some((pattern) => pattern.test(text))) return
+        if (allowConsole.some((allowed) => allowed(message))) return
         problems.push(`console.error: ${text}`)
       })
       await use({ allowConsole })

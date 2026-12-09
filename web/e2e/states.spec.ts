@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { ConsoleMessage, Locator, Page } from '@playwright/test'
 import { uiCopy, type Locale } from '../src/content'
 import { mockApi, mockProfile, mockRegion, mockSite, REGIONS, type Region } from './fixtures/api'
 import { expect, test } from './fixtures/test'
@@ -13,8 +13,10 @@ const LOCALES: readonly { locale: Locale; path: string }[] = [
 const THEMES: readonly Theme[] = ['light', 'dark']
 const SECTIONS: readonly SectionKey[] = ['experience', 'projects', 'stack', 'about', 'contact']
 
-// What the browser logs when a mocked request answers 503 (wording differs per engine).
-const MOCKED_FAILURE_LOG = [/503/, /Service Unavailable/i, /Failed to load resource/i]
+// A mocked 503 makes the browser log a failed resource; only failures of an API URL are expected, so a
+// failing asset (image, video, font) still fails the test. The URL comes from the message location.
+const MOCKED_API_FAILURE = (message: ConsoleMessage) =>
+  /Failed to load resource|503|Service Unavailable/i.test(message.text()) && message.location().url.includes('/api/v1')
 
 const seedTheme = (page: Page, theme: Theme) =>
   page.addInitScript((value) => window.localStorage.setItem('portfolio-theme', value), theme)
@@ -51,6 +53,27 @@ async function tab(page: Page) {
 }
 
 const tabsThroughLinks = (browserName: string) => browserName !== 'webkit'
+
+/** Counts `VideoDecoder` constructions (the WebCodecs frame bank) on engines that have it. */
+async function spyOnVideoDecoder(page: Page) {
+  await page.addInitScript(() => {
+    const Native = Reflect.get(window, 'VideoDecoder') as (new (init: unknown) => unknown) | undefined
+    Reflect.set(window, '__videoDecoders', 0)
+    if (!Native) return
+    Reflect.set(
+      window,
+      'VideoDecoder',
+      new Proxy(Native, {
+        construct(target, args, newTarget) {
+          Reflect.set(window, '__videoDecoders', (Reflect.get(window, '__videoDecoders') as number) + 1)
+          return Reflect.construct(target, args, newTarget)
+        },
+      }),
+    )
+  })
+}
+
+const videoDecoders = (page: Page) => page.evaluate(() => Reflect.get(window, '__videoDecoders') as number)
 
 async function sectionTop(page: Page, id: string): Promise<number> {
   return page.evaluate((target) => document.getElementById(target)?.getBoundingClientRect().top ?? Number.NaN, id)
@@ -119,7 +142,7 @@ for (const { locale, path } of LOCALES) {
           const owner: SectionKey = region === 'projects' ? 'projects' : region === 'technologies' ? 'stack' : 'experience'
 
           test(`region failure (${region}) isolates the ${owner} section and Retry recovers`, async ({ page, guard }) => {
-            guard.allowConsole.push(...MOCKED_FAILURE_LOG)
+            guard.allowConsole.push(MOCKED_API_FAILURE)
             const api = await mockApi(page, 'regionFailure', { region })
             await page.goto(path)
             await expectContentReady(page, locale)
@@ -156,7 +179,7 @@ for (const { locale, path } of LOCALES) {
 
         for (const structural of ['profile', 'site'] as const) {
           test(`structural failure (${structural}) shows only the general error and Retry recovers`, async ({ page, guard }) => {
-            guard.allowConsole.push(...MOCKED_FAILURE_LOG)
+            guard.allowConsole.push(MOCKED_API_FAILURE)
             const api = await mockApi(page, 'structuralFailure', { structural })
             await page.goto(path)
 
@@ -429,11 +452,26 @@ for (const { locale, path } of LOCALES) {
       })
     })
 
+    test.describe('motion allowed (control for reduced motion)', () => {
+      test.use({ reducedMotion: 'no-preference' })
+
+      test('the frame bank is built when the engine has WebCodecs', async ({ page }) => {
+        await mockApi(page, 'full')
+        await spyOnVideoDecoder(page)
+        await page.goto(path)
+        await expectContentReady(page, locale)
+        test.skip(!(await page.evaluate(() => 'VideoDecoder' in window)), 'engine without WebCodecs VideoDecoder: the scene uses currentTime')
+
+        await expect.poll(() => videoDecoders(page)).toBeGreaterThan(0)
+      })
+    })
+
     test.describe('reduced motion', () => {
       test.use({ reducedMotion: 'reduce' })
 
       test('beats stay readable without the scrub and the frame canvas stays off', async ({ page }) => {
         await mockApi(page, 'full')
+        await spyOnVideoDecoder(page)
         await page.goto(path)
         await expectContentReady(page, locale)
 
@@ -443,7 +481,11 @@ for (const { locale, path } of LOCALES) {
         const closing = `${profile.closing.line_one} ${profile.closing.line_two}`
         await expect(page.getByRole('heading', { level: 2, name: closing })).toBeAttached()
 
-        // The video frame bank never goes live with reduced motion (currentTime path only).
+        // The WebCodecs frame bank is never built with reduced motion (currentTime path only): no
+        // VideoDecoder is constructed even after the video had every chance to load. The control
+        // test below proves the spy sees a decoder when motion is allowed.
+        await page.waitForLoadState('networkidle')
+        expect(await videoDecoders(page)).toBe(0)
         await expect(page.locator('canvas').first()).toHaveCSS('opacity', '0')
 
         const beat = (text: string) => page.locator('#top section[aria-hidden="true"]').filter({ hasText: text })
