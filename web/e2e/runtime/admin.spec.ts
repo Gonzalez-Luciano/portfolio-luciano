@@ -43,16 +43,30 @@ function pngBuffer(width: number, height: number): Buffer {
   ])
 }
 
+/** Fills the password field; a failure is rethrown without the typed value (it could appear in an error message). */
+async function typePassword(page: Page, value: string) {
+  try {
+    await page.locator('input[type="password"]').fill(value)
+  } catch {
+    throw new Error('could not fill the password field')
+  }
+}
+
 async function login(page: Page) {
   await page.goto('/admin/login')
   await page.locator('input[type="email"]').fill(EMAIL)
-  await page.locator('input[type="password"]').fill(password())
+  await typePassword(page, password())
   await page.getByRole('button', { name: /sign in/i }).click()
   await expect(page).toHaveURL(/\/admin\/?$/)
 }
 
 /** The repeater item just added: the only one still labelled "New screenshot". */
 const newScreenshot = (page: Page) => page.locator('.fi-fo-repeater-item').filter({ hasText: /New screenshot/ })
+
+/** Waits until FilePond has initialised on the new item; setting files earlier is silently ignored (flaky on Firefox). */
+async function readyDropzone(page: Page) {
+  await expect(newScreenshot(page).locator('.filepond--root .filepond--drop-label')).toBeVisible()
+}
 
 async function openSyntheticProject(page: Page) {
   await page.goto('/admin/projects')
@@ -76,15 +90,19 @@ test('an unauthenticated /admin redirects to the login page', async ({ page }) =
 test('an invalid login shows a generic error and stays on the login page', async ({ page }) => {
   await page.goto('/admin/login')
   await page.locator('input[type="email"]').fill(EMAIL)
-  await page.locator('input[type="password"]').fill('definitely-not-the-password')
+  await typePassword(page, 'definitely-not-the-password')
   await page.getByRole('button', { name: /sign in/i }).click()
   const error = page.locator('.fi-fo-field-wrp-error-message, [data-validation-error]').first()
   await expect(error).toBeVisible()
   await expect(page).toHaveURL(/\/admin\/login$/)
 
-  // The same generic message for an unknown account: no way to tell the two apart.
+  // The same generic message for an unknown account. A fresh page load guarantees the message
+  // read below belongs to the second attempt and cannot be the first one still on screen.
   const known = await error.innerText()
+  await page.goto('/admin/login')
+  await expect(error).toHaveCount(0)
   await page.locator('input[type="email"]').fill('nobody@example.test')
+  await typePassword(page, 'definitely-not-the-password')
   await page.getByRole('button', { name: /sign in/i }).click()
   await expect(error).toBeVisible()
   expect(await error.innerText()).toBe(known)
@@ -108,6 +126,7 @@ test('a gallery image uploaded through the Filament form is saved and served fro
   await openSyntheticProject(page)
 
   await page.getByRole('button', { name: 'Add screenshot' }).click()
+  await readyDropzone(page)
   const upload = page.waitForResponse((response) => response.url().includes('upload-file'))
   await newScreenshot(page).locator('input[type="file"]').setInputFiles({ name: 'e2e-shot.png', mimeType: 'image/png', buffer: pngBuffer(64, 48) })
   expect((await upload).status()).toBe(200)
@@ -133,6 +152,7 @@ test('a PHP file renamed .png is rejected on upload and nothing is stored', asyn
   await openSyntheticProject(page)
 
   await page.getByRole('button', { name: 'Add screenshot' }).click()
+  await readyDropzone(page)
   const upload = page.waitForResponse((response) => response.url().includes('upload-file'))
   await newScreenshot(page).locator('input[type="file"]').setInputFiles({
     name: 'evil.png',

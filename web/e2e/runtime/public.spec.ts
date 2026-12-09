@@ -204,12 +204,24 @@ test.describe('redirects, 404 and operational paths', () => {
     expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow')
   })
 
-  test('/sitemap.xml and /robots.txt are served', async ({ request }) => {
-    for (const path of ['/sitemap.xml', '/robots.txt']) {
-      const response = await request.get(path)
-      expect(response.status(), path).toBe(200)
-      expect((await response.text()).length, path).toBeGreaterThan(20)
-    }
+  test('/sitemap.xml and /robots.txt are the real SEO files, not the SPA fallback', async ({ request }) => {
+    const sitemap = await request.get('/sitemap.xml')
+    expect(sitemap.status()).toBe(200)
+    expect(sitemap.headers()['content-type']).toContain('xml')
+    const xml = await sitemap.text()
+    expect(xml).toContain('<urlset')
+    expect(xml).toContain('<loc>https://lucianogonzalez.dev/</loc>')
+    expect(xml).toContain('<loc>https://lucianogonzalez.dev/en</loc>')
+    expect(xml).toContain('hreflang="x-default"')
+    expect(xml).not.toContain('<div id="root">')
+
+    const robots = await request.get('/robots.txt')
+    expect(robots.status()).toBe(200)
+    expect(robots.headers()['content-type']).toContain('text/plain')
+    const text = await robots.text()
+    expect(text).toContain('User-agent: *')
+    expect(text).toContain('Sitemap: https://lucianogonzalez.dev/sitemap.xml')
+    expect(text).not.toContain('<div id="root">')
   })
 
   for (const locale of ['es', 'en'] as const) {

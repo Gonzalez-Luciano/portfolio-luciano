@@ -74,6 +74,9 @@ trap cleanup EXIT
 
 fail() { echo "FAILED: $1" >&2; [ -s "$LOG" ] && tail -n 20 "$LOG" >&2; exit 1; }
 
+echo "--- pre-clean (only project ${P})"
+dc down -v --remove-orphans >>"$LOG" 2>&1 || true
+
 echo "--- starting ${P} on ${BASE}"
 dc up -d --build --wait --wait-timeout 600 >>"$LOG" 2>&1 || fail "the stack did not become healthy."
 
@@ -84,9 +87,11 @@ echo "--- synthetic content"
 bash "$HERE/seed-synthetic.sh" "$P" || fail "synthetic content."
 
 echo "--- disposable administrator"
-dc exec -T -u www-data -e HOME=/tmp -e E2E_ADMIN_EMAIL="$ADMIN_EMAIL" -e E2E_ADMIN_PASSWORD="$(cat "$PW_FILE")" api \
-    php artisan tinker --execute='$u = new App\Models\User; $u->name = "E2E Admin"; $u->email = getenv("E2E_ADMIN_EMAIL"); $u->password = getenv("E2E_ADMIN_PASSWORD"); $u->is_admin = true; $u->save(); echo "E2E_ADMIN_CREATED\n";' \
-    >"$WORK/admin.log" 2>&1 || fail "admin creation."
+# The password reaches the container through stdin (never argv or the environment), is read once by
+# tinker and the file is removed immediately.
+dc exec -T -u www-data api sh -c 'umask 077; cat > /tmp/e2e-admin-pw' < "$PW_FILE" || fail "admin password transfer."
+dc exec -T -u www-data -e HOME=/tmp -e E2E_ADMIN_EMAIL="$ADMIN_EMAIL" api     php artisan tinker --execute='$f = "/tmp/e2e-admin-pw"; $pw = trim((string) file_get_contents($f)); unlink($f); $u = new App\Models\User; $u->name = "E2E Admin"; $u->email = getenv("E2E_ADMIN_EMAIL"); $u->password = $pw; $u->is_admin = true; $u->save(); echo "E2E_ADMIN_CREATED
+";'     >"$WORK/admin.log" 2>&1 || fail "admin creation."
 grep -q E2E_ADMIN_CREATED "$WORK/admin.log" || fail "admin creation did not confirm."
 
 export E2E_BASE_URL="$BASE"
