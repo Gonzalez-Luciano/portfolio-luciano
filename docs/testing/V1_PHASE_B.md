@@ -102,3 +102,13 @@ Stack local activo: `http://127.0.0.1:28000`. Marcar Veredicto y Notas tras revi
 | Subir y reemplazar una imagen de proyecto |  |  |
 | Cabeceras de respuesta en devtools (CSP, nosniff, sin HSTS) |  |  |
 | Confidencialidad de los CV públicos revisada según `docs/security/CONFIDENTIALITY_REVIEW.md` |  |  |
+
+### Veredicto de Luciano (2026-12-09)
+
+Reporte textual de Luciano sobre el gate de Phase B: **"1 Aprobado"** (prueba manual del stack local: login y logout del admin, login inválido, `/admin` sin sesión, descarga de CV, sitio público, subidas y cabeceras). Los puntos del checklist se aprobaron en conjunto, no fila por fila, por lo que la tabla anterior no se completó fila por fila.
+
+Sobre confidencialidad, Luciano decidió abrir la política (se pueden nombrar empresas con las que trabajó y agregar referencias; la carga de los CV de producción es manual y la decisión final es suya). La documentación se actualizó en `docs/content/CONFIDENTIALITY_MATRIX.md`, `docs/PROJECT.md`, `docs/security/CONFIDENTIALITY_REVIEW.md` y `docs/security/SECURITY_CHECKLIST.md`.
+
+El push de la rama y el PR en borrador **no** fueron autorizados todavía; se vuelve a pedir cuando haga falta (Phase C).
+
+El stack `portfolio-v1-phase-b` se eliminó después de la aprobación.
