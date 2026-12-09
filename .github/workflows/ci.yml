@@ -111,6 +111,9 @@ jobs:
       - name: Format check
         run: docker compose --profile test run --rm api-test vendor/bin/pint --test
 
+      - name: Static analysis
+        run: docker compose --profile test run --rm api-test vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
       - name: Test suite
         run: docker compose --profile test run --rm api-test php artisan test
 

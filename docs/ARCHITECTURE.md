@@ -796,6 +796,8 @@ CI valida:
 - Format/lint/static checks configurados.
 - Tests contra MySQL real.
 
+El análisis estático del API usa Larastan (`~3.16.0`, PHPStan 2.x) en `api/phpstan.neon`, sobre `app/`, sin archivo baseline ni `ignoreErrors`. El objetivo inicial era el nivel 5, pero con ese nivel aparecían 295 hallazgos (381 en el nivel 6), casi todos de la misma causa: las migraciones construyen columnas con métodos auxiliares que Larastan no puede interpretar y los editores Filament y las acciones de dominio tipan los registros como `Model` genérico, de modo que cada acceso a atributos (`status`, `is_visible`, `key`, `position`) se reporta como propiedad inexistente. Silenciarlos requeriría decenas de ignores o un rediseño de tipos que excede esta fase, así que se fijó el nivel 1, que pasa tras corregir anotaciones PHPDoc defectuosas (`@template` mal formados, `@param` con nombre equivocado, `@mixin` inválidos) y declarar `$form` y `key`. Subir de nivel queda como trabajo futuro: el nivel 2 muestra 106 hallazgos, todos por registros tipados como `Model`.
+
 ### Docker
 
 - Build de Dockerfiles productivos.
