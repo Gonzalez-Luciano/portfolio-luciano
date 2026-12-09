@@ -108,6 +108,9 @@ jobs:
       - name: Install backend dependencies
         run: docker compose --profile test run --rm api-test composer install --no-interaction --no-progress
 
+      - name: Format check
+        run: docker compose --profile test run --rm api-test vendor/bin/pint --test
+
       - name: Test suite
         run: docker compose --profile test run --rm api-test php artisan test
 
