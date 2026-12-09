@@ -45,22 +45,22 @@ Esqueleto de la matriz de QA de la Fase 10 del `ROADMAP.md`. Las filas son los �
 
 | Ítem | Evidencia automatizada | Navegadores cubiertos | Evidencia manual de Luciano | Estado |
 | --- | --- | --- | --- | --- |
-| Pruebas unitarias / suite completa | Suite de Laravel: 729 pruebas OK (`docs/testing/V1_PHASE_B.md`) | n/a | | Automatizado OK (re-verificación final: C9) |
-| API pública | Pruebas de feature de la API `/api/v1` (incluidas en la suite) | n/a | | Pendiente (C9) |
-| Autenticación | | n/a | | Pendiente (C9) |
-| Autorización | | n/a | | Pendiente (C9) |
-| Publicación | | n/a | | Pendiente (C9) |
-| Borradores no públicos | | n/a | | Pendiente (C9) |
-| Traducciones | | n/a | | Pendiente (C9) |
-| Archivos / media | | n/a | | Pendiente (C9) |
-| Rate limiting | | n/a | | Pendiente (C9) |
-| CORS | | n/a | | Pendiente (C9) |
-| Validaciones | | n/a | | Pendiente (C9) |
-| Recursos JSON | | n/a | | Pendiente (C9) |
-| Migraciones desde cero | | n/a | | Pendiente (C9) |
-| Seed | | n/a | | Pendiente (C9) |
-| Análisis estático | Larastan nivel 1 | n/a | | Parcial (solo nivel 1; confirmar en C9) |
-| Formato | Pint | n/a | | Pendiente (C9) |
+| Pruebas unitarias / suite completa | Suite de Laravel: 742 pruebas OK, 4468 aserciones, 766 s (re-verificada en C9; 729 en `docs/testing/V1_PHASE_B.md` + 13 de C9) | n/a | | Automatizado OK |
+| API pública | `Api/V1/PublicApiContractTest` (11), `Api/V1/LocalizedContentApiTest` (6), `ApiVersionTest` (versión, 404/405 y envoltorio de error), `HealthTest` | n/a | | Automatizado OK |
+| Autenticación | `Admin/PanelAccessTest` (5: invitado redirigido al login, `is_admin` no asignable en masa), `Admin/AdminAccessHardeningTest` (4: sin registro ni reseteo, logout invalida sesión, login limitado), `Admin/SessionCookieConfigurationTest` (2), `Console/BootstrapAdminTest` (8), `Console/ResetAdminPasswordTest` (10) | n/a | | Automatizado OK |
+| Autorización | `Admin/PanelAccessTest` (no administrador: 403), `Admin/FilamentResourceAuthorizationTest` (1, nueva en C9: los diez recursos y las páginas de edición redirigen a invitados, dan 403 a no administradores y 200 a administradores), `Domain/EditorialMutationGuardTest` | n/a | | Automatizado OK |
+| Publicación | `Domain/PublicationValidatorTest` (19), `Domain/*ActionTest`, `Filament/EditorialActionTest`, `Filament/PublicationReviewPageTest` | n/a | | Automatizado OK |
+| Borradores no públicos | `Api/V1/PublicApiDraftExclusionTest` (2 pruebas, 6 casos, nueva en C9: borrador, publicado oculto y publicado visible en profile, site, experiences, work-cases, projects y technologies, en ES y EN), `CvDownloadTest` (borrador y oculto: 404), `Api/V1/PublicApiContractTest` (campos editoriales excluidos). El CHECK de MySQL `*_publication_state_check` impide además un borrador visible | n/a | | Automatizado OK |
+| Traducciones | `Domain/PublicationValidatorTest::test_every_bilingual_model_reports_the_missing_locale_with_a_stable_issue` (publicar con una traducción ausente se bloquea, ES y EN), `LocalizedContentApiTest` (el locale de la ruta es la única fuente; locale no soportado: 404 `unsupported_locale`) | n/a | | Automatizado OK |
+| Archivos / media | `Assets/UploadSecurityTest` (21), `Assets/AssetLifecycleTest`, `Assets/ProjectGalleryLifecycleTest`, `Media/PublicMediaTest`, `PrivateDiskAccessTest` (4), `CvDownloadTest` (10) | n/a | | Automatizado OK |
+| Rate limiting | `ApiVersionTest` (61.ª petición: 429 con `rate_limited` y mensaje exacto), `CvDownloadTest` (31.ª: 429), `Api/V1/PublicApiRateLimitKeyingTest` (2, nueva en C9: contadores independientes por IP en ambos limitadores y cabecera `Retry-After`) | n/a | | Automatizado OK |
+| CORS | `Api/V1/PublicApiCorsTest` (3, nueva en C9: preflight desde el origen permitido solo con GET y cabeceras Accept/Content-Type; origen ajeno nunca reflejado ni `*`; preflight POST no permitido; sin `Access-Control-Allow-Credentials`) | n/a | | Automatizado OK |
+| Validaciones | `Unit/Support/AdminPasswordPolicyTest`, `Assets/UploadSecurityTest`, `Domain/PublicationValidatorTest` (longitudes, fechas, destinos), pruebas de formularios de `Filament/*ResourceTest` (`assertHasFormErrors`) | n/a | | Automatizado OK |
+| Recursos JSON | `Documentation/ApiContractDocumentationTest` (9: `docs/api/PUBLIC_API_V1.md` verificado contra el código), `Api/V1/PublicApiContractTest` (forma exacta, orden, sin campos internos) | n/a | | Automatizado OK |
+| Migraciones desde cero | `Database/MigrationsFromEmptyTest` (1, nueva en C9: `migrate:fresh`, segundo `migrate` sin cambios, `migrate:rollback` y `migrate`), `Database/PhaseFourSchemaTest`, `PhaseSixSchemaTest`, `ProjectImageMigrationTest`; toda la suite parte de `migrate:fresh` | n/a | | Automatizado OK |
+| Seed | `DatabaseSeederTest` (el seed por defecto no crea cuentas ni contenido), `Database/PortfolioContentSeederTest`, `PhaseSixDraftContentSeederTest`, `Console/ImportInitialPortfolioContentTest` (24: rechaza segunda ejecución, rechaza root y usuario sin propiedad de los medios, siempre borradores, compensa fallos). Nunca se ejecutó contra datos persistentes | n/a | | Automatizado OK |
+| Análisis estático | Larastan nivel 1 | n/a | | Parcial (solo nivel 1: `phpstan.neon` `level: 1`, 0 errores; no se afirma un nivel superior) |
+| Formato | Pint (`vendor/bin/pint --test`, preset laravel): 265 archivos sin incidencias | n/a | | Automatizado OK |
 
 ## Animaciones (escena de scroll con video)
 
@@ -107,5 +107,5 @@ Mutaciones temporales (revertidas con `git checkout`, árbol limpio) que hiciero
 
 - Automatizado OK en frontend: lint, tipos, build, unitarias, E2E simulado y de runtime, i18n, tema, navegación, contacto, CV, proyectos, API caída, 404.
 - Parcial: accesibilidad (F-1 abierto), navegadores (sin Safari/iPhone reales), animaciones de pestaña oculta y claro/oscuro a nivel de píxel.
-- Pendiente (C9): todas las filas de backend salvo la suite completa y Larastan nivel 1.
+- Backend: todas las filas Automatizado OK salvo Larastan, que es Parcial (solo nivel 1).
 - Manual de Luciano: la columna entera sigue vacía; touch, touchpad, rotación y rendimiento en dispositivo real son manuales.
