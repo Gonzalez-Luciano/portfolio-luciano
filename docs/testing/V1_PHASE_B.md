@@ -83,7 +83,7 @@ Las reglas nuevas de subida temporal de Livewire (`required|file|max:8192|mimety
 - El pipeline de CI y la imagen real publicada en GHCR no se ejecutaron aquí; esta verificación es local.
 - No se probó HSTS ni el comportamiento TLS: pertenecen al Caddy global y Cloudflare de operaciones.
 - Un contenedor de pruebas necesita `composer install` previo en un volumen `api_vendor` vacío.
-- Las comprobaciones manuales de abajo y la revisión de confidencialidad de los CV públicos quedan pendientes de Luciano.
+- Las comprobaciones manuales de abajo quedan pendientes de Luciano. La política de confidencialidad cambió el 2026-12-09: nombrar empleadores, proveedores, referencias y contacto es decisión suya, y la firma de los CV públicos es ahora su decisión al cargarlos manualmente (`docs/security/CONFIDENTIALITY_REVIEW.md`). Quedan por revisar los metadatos del PDF.
 
 ## Revisión manual de Luciano
 

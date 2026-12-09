@@ -34,9 +34,9 @@ Temas principales:
 - Mantenimiento y evolución de sistemas existentes y código legacy.
 - Colaboración con equipos frontend.
 
-La experiencia profesional pública debe anonimizarse cuando corresponda.
+Desde 2026-12-09 se pueden nombrar los empleadores, clientes y empresas con los que Luciano trabajó, y los proveedores de pago e integraciones reales, a discreción de Luciano (ver "Política de confidencialidad").
 
-Nunca publicar datos confidenciales del empleador, clientes, bancos, credenciales, identificadores reales o reglas internas sensibles.
+Nunca publicar credenciales, endpoints privados, identificadores internos, código fuente de sistemas del empleador, datos personales reales de terceros ni material confidencial que Luciano no haya decidido divulgar.
 
 ---
 
@@ -227,11 +227,11 @@ El panel será una herramienta de mantenimiento, no un segundo proyecto visual.
 
 ## Política de confidencialidad
 
-Queda prohibido publicar secretos, endpoints internos, datos personales o financieros reales, reglas privadas, código propietario, documentos internos, identidades confidenciales o material sujeto a obligaciones de confidencialidad.
+Revisión 2026-12-09 (decisión de Luciano): la política se abre. Se permite, a discreción de Luciano, nombrar a los empleadores, clientes y empresas con los que trabajó (por ejemplo CONED), nombrar los proveedores de pago e integraciones reales (por ejemplo SIRO, CES y Mercado Pago), incluir referencias profesionales y datos de contacto propios (incluido un teléfono móvil en el CV). Los CV de producción los carga Luciano manualmente: él tiene siempre la decisión final sobre qué aparece en cada CV y en el contenido publicado.
 
-Empleadores/clientes no públicos, instituciones, proveedores financieros, workflows, incidentes, infraestructura, capturas, logs, ejemplos de base de datos, payloads y afirmaciones cuantitativas requieren anonimización y revisión manual. Los artefactos visuales y técnicos deben revisarse también por datos ocultos y metadata.
+Siguen siendo reglas duras de seguridad y honestidad: queda prohibido publicar credenciales, secretos, endpoints o URL privados, identificadores internos, código fuente de sistemas del empleador, datos personales o financieros reales de terceros, y material confidencial o sujeto a NDA que Luciano no haya decidido divulgar. Workflows, incidentes, infraestructura, capturas, logs, ejemplos de base de datos, payloads y afirmaciones cuantitativas siguen requiriendo revisión manual; los artefactos visuales y técnicos deben revisarse también por datos ocultos y metadata.
 
-Se puede publicar, tras revisar exactitud, la responsabilidad profesional propia, identidades ya intencionalmente públicas si no existe restricción, tecnologías públicas, patrones genéricos, aprendizajes, resultados cualitativos seguros y proyectos propios/open source.
+Se puede publicar, tras revisar exactitud, la responsabilidad profesional propia, empleadores y empresas reales con las que Luciano trabajó, tecnologías públicas, patrones genéricos, aprendizajes, resultados cualitativos seguros y proyectos propios/open source. Nombrar una empresa real con la que efectivamente trabajó no es inventar.
 
 Nunca inventar métricas, identidades, instituciones, logros ni escala. Toda afirmación cuantitativa debe ser verificable. Ante duda, no publicar. En Fase 1 se completa una matriz específica antes de ingresar contenido profesional real al CMS.
 

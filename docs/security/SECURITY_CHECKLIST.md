@@ -2,7 +2,7 @@
 
 Rama auditada: `feat/v1.0.0-release-readiness`. Este documento mapea cada ítem de la Fase 9 de `ROADMAP.md` con la evidencia que existe en la rama. No marca la fase como cerrada: el cierre de los ítems `Pendiente...` depende de Luciano u operaciones.
 
-Estados: `Cubierto (evidencia)`, `Parcial (qué falta)`, `Pendiente de evidencia manual de Luciano`, `Fuera del repositorio (operaciones)`.
+Estados: `Cubierto (evidencia)`, `Cubierto por decisión de política de Luciano`, `Parcial (qué falta)`, `Pendiente de evidencia manual de Luciano`, `Fuera del repositorio (operaciones)`.
 
 ## Matriz ítem por ítem
 
@@ -27,7 +27,7 @@ Estados: `Cubierto (evidencia)`, `Parcial (qué falta)`, `Pendiente de evidencia
 | 17 | Política de contraseñas | `api/app/Support/AdminPasswordPolicy.php` (mínimo 12 caracteres, distinta del correo, sin reglas de composición); `AdminPasswordPolicyTest`; `42ee321` | Cubierto (evidencia) |
 | 18 | Protección de rutas administrativas | Autenticación y `canAccessPanel` en servidor (ítem 1), sin registro ni reset (ítem 2), login limitado (ítem 3). Cloudflare Access sobre `/admin` es defensa en profundidad opcional de operaciones | Cubierto (evidencia) en aplicación; Cloudflare Access es Fuera del repositorio (operaciones) |
 | 19 | Revisión del CV público | `docs/security/CONFIDENTIALITY_REVIEW.md`: ambos CV nombran empleador, proveedores de pago, teléfono y correo | Pendiente de evidencia manual de Luciano |
-| 20 | Revisión de información confidencial | `CONFIDENTIALITY_REVIEW.md` frente a `docs/content/CONFIDENTIALITY_MATRIX.md` y al contenido inicial | Pendiente de evidencia manual de Luciano |
+| 20 | Revisión de información confidencial | `CONFIDENTIALITY_REVIEW.md` frente a `docs/content/CONFIDENTIALITY_MATRIX.md` y al contenido inicial; sección "Decisión de Luciano (2026-12-09)" y revisión de la matriz | Cubierto por decisión de política de Luciano (2026-12-09); la carga de los CV de producción es manual y decisión suya |
 
 ## Recuento de estados
 
@@ -35,7 +35,8 @@ Estados: `Cubierto (evidencia)`, `Parcial (qué falta)`, `Pendiente de evidencia
 |---|---|
 | Cubierto (evidencia) | 1, 2, 3, 5, 6, 9, 11 (app), 12, 13, 14, 16, 17, 18 (app) = 13 |
 | Parcial | 4, 7, 8, 15 = 4 |
-| Pendiente de evidencia manual de Luciano | 10, 19, 20 = 3 |
+| Cubierto por decisión de política de Luciano (2026-12-09) | 19, 20 = 2 |
+| Pendiente de evidencia manual de Luciano | 10 = 1 |
 | Fuera del repositorio (operaciones) | Componentes de 8 (HSTS), 11 (backup real), 15 (retención), 18 (Cloudflare Access): anotados dentro de las filas |
 
 ## Resumen de la evidencia por área
