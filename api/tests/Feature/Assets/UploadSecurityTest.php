@@ -300,14 +300,14 @@ final class UploadSecurityTest extends TestCase
     {
         $service = app(AssetLifecycleService::class);
         $document = CvDocument::factory()->create(['label' => 'CV']);
-        $service->replace($document, $this->upload('cv.pdf', "%PDF-1.4
+        $service->replace($document, $this->upload('cv.pdf', '%PDF-1.4
 %first
-", 'application/pdf'));
+', 'application/pdf'));
         $document = $this->published($document->fresh(), true);
 
-        $service->replace($document, $this->upload('cv.pdf', "%PDF-1.4
+        $service->replace($document, $this->upload('cv.pdf', '%PDF-1.4
 %second
-", 'application/pdf'));
+', 'application/pdf'));
 
         $this->assertSame([], Storage::disk('public')->allFiles());
         $this->assertCount(1, Storage::disk('local')->allFiles());
@@ -321,9 +321,9 @@ final class UploadSecurityTest extends TestCase
         $missing->assertNotFound();
 
         foreach (['draft' => null, 'published but hidden' => false] as $label => $visible) {
-            Storage::disk('local')->put('cv/synthetic-technical-cv.pdf', "%PDF-1.4
+            Storage::disk('local')->put('cv/synthetic-technical-cv.pdf', '%PDF-1.4
 %secret draft
-");
+');
             $cv = CvDocument::factory()->spanish()->create(['private_path' => 'cv/synthetic-technical-cv.pdf', 'mime' => 'application/pdf', 'size' => 24, 'label' => 'x']);
             if ($visible !== null) {
                 $this->published($cv, $visible);
