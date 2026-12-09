@@ -14,6 +14,12 @@ export const test = base.extend<{ guard: Guard }>({
     async ({ page }, use) => {
       const allowConsole: Guard['allowConsole'] = []
       const problems: string[] = []
+      // A CSP violation is an event that engines do not always log as a console error; surface it as one.
+      await page.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          console.error(`securitypolicyviolation: ${event.violatedDirective} blocked ${event.blockedURI || 'inline'}`)
+        })
+      })
       page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
       page.on('console', (message) => {
         if (message.type() !== 'error') return

@@ -32,5 +32,5 @@
     // and semantics (form result) for no accessibility gain.
     "jsx-a11y/prefer-tag-over-role": "off"
   },
-  "ignorePatterns": ["dist", "node_modules", "public", "coverage", "playwright-report", "test-results"]
+  "ignorePatterns": ["dist", "node_modules", "public", "coverage", "playwright-report", "test-results", "test-results-runtime", "playwright-report-runtime"]
 }

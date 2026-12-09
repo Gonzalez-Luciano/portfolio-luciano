@@ -9,6 +9,8 @@ const PORT = 4173
 
 export default defineConfig({
   testDir: 'e2e',
+  // Runtime specs need the external production stack (`pnpm e2e:runtime`), never this mocked run.
+  testIgnore: '**/runtime/**',
   outputDir: 'test-results',
   timeout: 30_000,
   expect: { timeout: 10_000 },

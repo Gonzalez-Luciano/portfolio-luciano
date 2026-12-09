@@ -141,6 +141,8 @@ docker compose run --rm --no-deps web pnpm build
 
 El front se sirve a través del gateway en `http://localhost:8000/` y `http://localhost:8000/es` (ES) y `http://localhost:8000/en` (EN). Es una SPA: el build no depende de Laravel, Caddy ni MySQL, y el contenido profesional se pide en el navegador a `/api/v1/{locale}/profile`, `/site` y `/technologies` (mismo origen, sin CORS). Solo se muestra contenido publicado y visible.
 
+E2E del runtime de producción local (Playwright; Chromium, Firefox, WebKit y móvil, más admin en Chromium/Firefox): `bash infra/validation/e2e-runtime.sh` (o `pnpm e2e:runtime` dentro de `web/`; argumentos extra pasan a Playwright, `--keep` deja el stack arriba). Levanta solo el proyecto descartable `portfolio-v1-e2e` en `127.0.0.1:28300` (`E2E_PORT`) con contenido sintético y un administrador desechable, con secretos aleatorios fuera del repositorio, y lo destruye al terminar. Requiere Docker y `pnpm install` en `web/`; los navegadores de Playwright deben estar instalados (`pnpm exec playwright install`).
+
 `api-test` usa únicamente `mysql-test` descartable. Después de una sesión de test se puede retirar exclusivamente ese contenedor con `docker compose --profile test rm -sf mysql-test`.
 
 `docker compose --profile test run --rm api-test` ya ejecuta `php artisan test` (el `command` del servicio); la forma explícita, útil para pasar opciones, es:
