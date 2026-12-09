@@ -103,7 +103,7 @@ test.describe('axe WCAG 2.2 A/AA', () => {
     test.describe(`${path} structure`, () => {
       const ui = uiCopy(locale)
 
-      test('one h1, landmarks, lang, accessible names, alt text, heading order', async ({ page }, testInfo) => {
+      test('one h1, landmarks, lang, accessible names, alt text, heading order', async ({ page }) => {
         await open(page, path, 'light', locale)
         await expect(page.locator('html')).toHaveAttribute('lang', locale)
         await expect(page.locator('h1')).toHaveCount(1)
@@ -128,10 +128,10 @@ test.describe('axe WCAG 2.2 A/AA', () => {
         const noAlt = await page.evaluate(() => [...document.querySelectorAll('img')].filter((img) => !img.hasAttribute('alt')).map((img) => img.outerHTML.slice(0, 120)))
         expect(noAlt, 'images without an alt attribute').toEqual([])
 
-        // Heading order: record skipped levels (axe `heading-order` is moderate, so it never fails above).
+        // Heading order: the first heading is the h1 and no level is skipped when going down.
         const levels = await page.evaluate(() => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].map((h) => Number(h.tagName[1])))
         const skips = levels.filter((level, i) => i > 0 && level - levels[i - 1]! > 1)
-        testInfo.annotations.push({ type: 'heading-skips', description: String(skips.length) })
+        expect(skips, 'skipped heading levels').toEqual([])
         expect(levels[0]).toBe(1)
       })
     })
