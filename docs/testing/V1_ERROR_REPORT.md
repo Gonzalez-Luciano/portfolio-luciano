@@ -1,0 +1,84 @@
+# V1 — Informe de errores y hallazgos
+
+Informe formal de defectos y hallazgos de las Fases B y C del hito v1.0.0. Rama `feat/v1.0.0-release-readiness`. Se registra solo lo verificado; ninguna decisión de producto se tomó en nombre de Luciano.
+
+**Estados usados.** `Corregido` (con commit), `Abierto - pendiente de decisión de Luciano` (reproducible o medido, sin corregir a propósito) y `Aceptado` (con la razón).
+
+**Severidad.** Alta (impide un requisito o expone datos), Media (incumple una regla de `AGENTS.md` o degrada la experiencia de forma medible), Baja (observación, riesgo acotado o mejora).
+
+## 1. Hallazgos abiertos de la Fase C (pendientes de decisión de Luciano)
+
+| ID | Severidad | Estado | Descripción | Evidencia | Opciones (sin implementar) |
+| --- | --- | --- | --- | --- | --- |
+| F-1 | Media (provisoria) | Abierto - pendiente de decisión de Luciano | Contraste de peor caso 2,5:1 en el texto del beat 3 sobre halos de estrellas, en móvil a ~80 % de scroll (posible fallo de WCAG 1.4.3 en píxeles aislados). En escritorio el peor caso es 5,0:1. | Muestreo de píxeles en `docs/testing/V1_ACCESSIBILITY.md` secciones 4.1 y 5. axe no puede evaluar texto sobre video/canvas/SVG (`incomplete`). El impacto real (cuántos glifos quedan sobre un halo) no se midió. | (a) sombra de texto o velo suave tras el texto del beat 3; (b) reducir la opacidad de las estrellas bajo la columna de texto; (c) aceptarlo como excepción documentada. Decidir mirando el beat 3 en un teléfono, en ambos temas. |
+| A-1 | Media | Abierto - pendiente de decisión de Luciano | El camino WebCodecs (banco de frames en canvas) nunca funciona: `buildFrameBank` (`web/src/useVideoScrub.ts`) valida `isConfigSupported` pero nunca llama a `decoder.configure()`; `decode()` lanza `InvalidStateError` y la escena usa siempre `video.currentTime`. Además, `startBank` hace `fetch(videoSrc)` completo del MP4 para ese banco: el video se pide dos veces. | Chromium 159: canvas en opacidad 0 tras 8 s. Descarga doble (C8, `V1_PERFORMANCE.md`): el MP4 se pidió dos veces en 24 de 24 ejecuciones; la segunda transferencia fue de 2,33 MB en 12/24 y de 473 B en 12/24 (carrera de caché). El MP4 se sirve con `ETag` y `Last-Modified` pero sin `Cache-Control`. Anterior a este hito (ya en `v0.9.2`). | (a) llamar a `configure()` y validar el camino completo (visible, afecta memoria/mezcla/LRU); (b) retirar o diferir el banco hasta confirmar soporte; (c) reutilizar la respuesta del `<video>`; (d) añadir `Cache-Control` al MP4. Las aserciones de hash de canvas de `motion.spec.ts` son código muerto hasta decidirlo. |
+| A-2 | Media | Abierto - pendiente de decisión de Luciano | El bucle `requestAnimationFrame` de `useVideoScrub` nunca se detiene: ~61 callbacks/s en Chromium con la escena quieta (también con `prefers-reduced-motion`), 88-100/s en Firefox, 3-6/s en WebKit headless. Sin manejo de `visibilitychange`. | `motion.spec.ts`: la prueba de reposo solo acota (<= 130/s) y registra; el requisito deseado (<= 5/s tras asentarse, sin rAF oculta) está como dos `test.fixme`. `AGENTS.md` pide no animar innecesariamente en pestañas en segundo plano; el navegador suele pausar rAF por su cuenta, pero la aplicación no lo garantiza. | Pausar el bucle cuando el scroll se asienta y con la pestaña oculta. Decisión de diseño. |
+| P-1 | Baja | Abierto - pendiente de decisión de Luciano (diseño/contrato) | `/runtime-config.json` responde 404 por contrato cuando la analítica está apagada, y el navegador registra un error de consola en cada carga de página. | Hallazgo de C5 (`web/e2e/runtime/*.spec.ts`); `V1_PERFORMANCE.md`: "El 404 de consola es `/runtime-config.json` (analítica apagada, comportamiento esperado)". | Servir siempre un JSON mínimo (`{}`) o aceptar el ruido y documentarlo. Cambia el contrato de runtime-config. |
+| P-2 | Media | Abierto - pendiente de decisión de Luciano | El limitador de la API pública es de 60 peticiones por minuto por IP y cada carga de página hace ~7 peticiones a la API: unas 8 cargas por minuto desde una misma IP provocan 429. Tras Cloudflare, la IP vista por Laravel puede ser la del borde (ver el aviso de `docs/DEPLOYMENT.md`), lo que agruparía a visitantes distintos en un mismo contador. | Hallazgo de C5; `ApiVersionTest` (61.ª petición: 429) y `PublicApiRateLimitKeyingTest` (contadores por IP). Medido, no hay prueba de 429 de extremo a extremo bajo tráfico real. | Subir el límite, reducir peticiones por carga, o confirmar con operaciones que la IP real del cliente llega a Laravel (cabecera de confianza). |
+| L-1 | Baja | Aceptado | Larastan solo a nivel 1. En nivel 5 hay 295 hallazgos (sobre todo tipado genérico de `Model` en Filament y helpers de migraciones); en nivel 2, 106. | Decisión de C3; `phpstan.neon` `level: 1`, 0 errores. | Costo: gate estático más débil (sin detección de métodos indefinidos). Revisar después de v1.0.0. No se afirma un nivel superior. |
+| L-2 | Baja | Aceptado | Firefox, WebKit y `mobile-webkit` no corren en CI (solo `chromium` y `mobile-chromium`) para acotar el tiempo de CI; son solo locales. WebKit de Playwright en Windows no es Safari. | `.github/workflows/ci.yml` (definido, **aún no ejecutado en GitHub: push pendiente**). | Safari/iPhone, Chrome Android y Firefox reales: verificación manual. |
+| L-3 | Media | Abierto (ligado a F-1) | El contraste a nivel de píxel de la escena no se verifica en CI; solo los pares de tokens (`web/src/lib/contrast.test.ts`) y axe sobre el DOM evaluable. | `V1_ACCESSIBILITY.md` sección 7. | Depende de la decisión de F-1. |
+
+## 2. Hallazgos de la Fase B (revisión de seguridad independiente, Opus)
+
+Fuente: `.superpowers/sdd/2026-12-08-v1.0.0-release-readiness/phase-B-opus-review.md` (carpeta ignorada por Git; veredicto 0 BLOCKER, 3 REQUIRED, 12 OPTIONAL). Los tres REQUIRED se corrigieron y se re-revisaron.
+
+### 2.1 REQUIRED (corregidos)
+
+| ID | Severidad | Estado | Descripción | Corrección |
+| --- | --- | --- | --- | --- |
+| R1 | Media | Corregido (`b9713da`) | Los artefactos de `backup.sh` se escribían con el umask por defecto (legibles por otros usuarios del VPS compartido). | `umask 077` y comprobación en `backup-restore-test.sh`. Salvedad: la rama que verifica los permisos reales no se pudo ejercer en Windows (queda un fallback estático). |
+| R2 | Baja | Corregido (`7661e53`) | La casilla 16 del checklist de seguridad (ocultar información interna en errores) estaba "Cubierto", pero las páginas de error generadas por Apache revelaban servidor y versión. | `ServerTokens`/`ServerSignature`/`TraceEnable` en la imagen de la API y comprobaciones de humo (humo 161/0). |
+| R3 | Baja | Corregido (`eb02787`) | `docs/ARCHITECTURE.md` remitía a una recomendación de HSTS ausente en `docs/DEPLOYMENT.md`. | Sección de HSTS en el borde añadida a `docs/DEPLOYMENT.md`. |
+
+### 2.2 OPTIONAL (12; no corregidos, a criterio de Luciano)
+
+| ID | Tema | Riesgo en una línea | Estado |
+| --- | --- | --- | --- |
+| O1 | `restore.sh` confía por completo en el contenido del backup (el MANIFEST es integridad, no autenticidad; tar y SQL se aplican sin filtrar) | Requiere escritura en el almacén de backups, que controla operaciones | Abierto - pendiente de decisión de Luciano |
+| O2 | Un 404 bajo `/assets/*` sale con `Cache-Control: public, max-age=31536000, immutable` | Un 404 podría cachearse un año ante una carrera de despliegue | Abierto - pendiente de decisión de Luciano |
+| O3 | La CSP del frontend queda vacía si se evita el entrypoint (falla abierta) | Solo si un override de operaciones reemplaza `entrypoint` | Abierto - pendiente de decisión de Luciano |
+| O4 | El entrypoint de analítica acepta URLs `http://` del tracker | El navegador lo bloquea por contenido mixto; la analítica deja de funcionar en silencio | Abierto - pendiente de decisión de Luciano |
+| O5 | `frame-ancestors` no está en todas las respuestas del gateway como dice la especificación §4.3 | `X-Frame-Options: DENY` sí está en todas, así que el marco queda protegido | Abierto - pendiente de decisión de Luciano |
+| O6 | La CSP de admin podría llevar `form-action 'self'` | Defensa en profundidad; verificar con el flujo de admin | Abierto - pendiente de decisión de Luciano |
+| O7 | Mayores antiguas (guzzle, psr7, promises, uri-template, brick/math) fijadas solo por el lock | Un `composer update` podría subirlas; documentado como riesgo residual | Abierto - pendiente de decisión de Luciano |
+| O8 | El job `security` de CI es más débil que la evidencia local (gitleaks sin `--log-opts=--all`, `pnpm audit` solo `high`, imágenes y acciones por tag) | La evidencia local de esta corrida sí usó el historial completo | Abierto - pendiente de decisión de Luciano |
+| O9 | `CONFIDENTIALITY_REVIEW.md` cita los nombres que señala | Ahora la política de confidencialidad se abrió (`622975f`, `29d7811`); riesgo bajo | Abierto - pendiente de decisión de Luciano |
+| O10 | La comprobación de desmontaje de `backup-restore-test.sh` pasa aunque queden contenedores (filtros de etiqueta combinados con AND) | La prueba de backup puede dar falso verde en ese paso | Abierto - pendiente de decisión de Luciano |
+| O11 | Laravel construye redirecciones a partir de la cabecera `Host` arbitraria (preexistente) | En producción el Caddy global solo enruta el host propio; defensa en profundidad con `trustHosts()` | Abierto - pendiente de decisión de Luciano |
+| O12 | El cuerpo del 500 de la API no usa el sobre de error de la API (`{"message":"Server Error"}`) | Nada se filtra; inconsistencia de contrato, documentada | Abierto - pendiente de decisión de Luciano |
+
+## 3. Diferimientos menores registrados durante las revisiones (los que importan al usuario)
+
+Registrados en el libro de tareas (`progress.md`, ignorado por Git); nada de esto es un defecto reproducible.
+
+| Origen | Resumen | Estado |
+| --- | --- | --- |
+| B1 | `composer.json` declara `php ^8.3` pero Symfony 8.2 exige >= 8.4.1 (el runtime es 8.5); los topes de las mayores no están en `composer.json` (ver O7) | Abierto, menor |
+| B6 | El puerto de cinco dígitos con ceros a la izquierda (`:08080`) se normaliza sin ceros en la CSP de analítica | Abierto, menor |
+| B12 | Endurecimiento de enlaces simbólicos en tar de `restore.sh`; el modo `chmod 700` sobre un directorio de salida preexistente; una prueba de truncado/bloqueo solo comprueba salida distinta de cero | Abierto, menor |
+| B13 / B10 | Acentos del español inconsistentes en `FILE_SECURITY.md` y otros documentos de seguridad | Abierto, menor |
+| C4 | Sin prueba de cuerpo 200 mal formado; la prueba del foco del diálogo es débil si el foco nunca se mueve; solo botones en WebKit | Abierto, menor |
+| C5 | El fixture runtime no incluye un proyecto en borrador: la comprobación de fuga de borradores en E2E es solo de nombres de campo (el backend sí lo cubre con `PublicApiDraftExclusionTest`); sin prueba de 429 extremo a extremo (ver P-2) | Abierto, menor |
+| C10 | La caché de Playwright en el runner no se probó; CI definido, no ejecutado en GitHub | Abierto hasta el primer push |
+
+## 4. Defectos hallados y corregidos durante las rondas de revisión
+
+Todos se corrigieron antes de cerrar su tarea (los commits están en `git log`).
+
+| Ronda | Defecto | Severidad | Corrección |
+| --- | --- | --- | --- |
+| B1 | Mayores transitivas (guzzle, psr7, promises, uri-template, brick/math) subían por la actualización de seguridad | Media | `8fa1cf7` |
+| B6 | Un LF/CR en la configuración de analítica podía inyectar una cabecera CSP | Alta | `1007ba8`, `002de0b` |
+| B8 | El comando de rotación de contraseña de admin tenía pruebas débiles y mutaciones sobrevivientes (bloqueo, política) | Media | `d60c92b` |
+| B11 | La semilla sintética podía pisar un perfil o sitio en borrador reales | Media | `69f888c` |
+| B12 | `restore.sh`/`backup.sh` borraban antes de verificar y los guardas fallaban abiertos | Alta | `3efa435` |
+| B13 | Pruebas vacuas de contraseña en logs y sobreafirmación del checklist | Media | `01c082f`, `9f6afa1` |
+| C1 | Dependencias de hooks incorrectas (`exhaustive-deps`) en `App.tsx` | Baja | `5b31873` |
+| C4 | La prueba de movimiento reducido no era falsable | Media | `05980b9` |
+| C5 | Comprobaciones de login genérico y de sitemap/robots vacuas o con condiciones de carrera; flake de subida de galería en Firefox | Media | `1f90b94` |
+| C6 | El contraste 2,5:1 de halos se descartó como decorativo; el contraste de escena no estaba gateado | Media | `7f81b9f`, `a230e33` |
+| C7 | Título sin cota real, tope de rAF que no podía fallar y fila de la matriz en "OK" en vez de "Parcial" | Media | `77a6925` |
+| C9 | Brechas de pruebas de backend (CORS, rate limit por IP, borradores por endpoint, migraciones desde cero) | Media | `b74a6fc` |
+
+No se encontraron defectos de aplicación nuevos durante la regresión final de C11 (ver `docs/testing/V1_PHASE_C.md`).

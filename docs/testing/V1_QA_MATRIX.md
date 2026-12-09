@@ -19,7 +19,7 @@ Esqueleto de la matriz de QA de la Fase 10 del `ROADMAP.md`. Las filas son los �
 
 ## CI
 
-Definido en `.github/workflows/ci.yml`, **aún no ejecutado en GitHub (push pendiente)**: las suites con API simulada (`states`, `a11y`, `motion`) corren en `chromium` y `mobile-chromium`, y el job `Runtime end-to-end` corre `e2e-runtime.sh --project=chromium` (29 pruebas en local). Firefox, WebKit y mobile-webkit son solo locales para acotar el tiempo de CI. Verificación local de esos mismos comandos: 238 pasadas, 16 omitidas (mocked) y 29 pasadas (runtime).
+Definido en `.github/workflows/ci.yml`, **aún no ejecutado en GitHub (push pendiente)**: las suites con API simulada (`states`, `a11y`, `motion`) corren en `chromium` y `mobile-chromium`, y el job `Runtime end-to-end` corre `e2e-runtime.sh --project=chromium` (29 pruebas en local). Firefox, WebKit y mobile-webkit son solo locales para acotar el tiempo de CI. Verificación local de esos mismos comandos (C10): 238 pasadas, 16 omitidas (mocked) y 29 pasadas (runtime). La regresión final de C11 corrió además los cinco proyectos (ver abajo y `docs/testing/V1_PHASE_C.md`).
 
 ## Frontend
 
@@ -30,8 +30,8 @@ Definido en `.github/workflows/ci.yml`, **aún no ejecutado en GitHub (push pend
 | Build | `pnpm build` (Vite): OK | n/a | | Automatizado OK |
 | Unitarias | `pnpm test:run` (Vitest): 26 archivos, 132 pruebas OK | n/a | | Automatizado OK |
 | Integración (contrato front/API) | `web/src/lib/api.test.ts` (validación en runtime de respuestas) + mocks en `web/e2e/fixtures/api.ts` | n/a | | Automatizado OK |
-| E2E con API simulada | `web/e2e/states.spec.ts`: 59 pruebas definidas por proyecto (`--list`); ejecutadas (resto omitidas por diseño): 57 en chromium, firefox y mobile-chromium (2 omitidas) y 55 en webkit y mobile-webkit (4 omitidas, p. ej. Tab por enlaces) | chromium, firefox, webkit, mobile-chromium, mobile-webkit | | Automatizado OK |
-| E2E contra el runtime de producción | `bash infra/validation/e2e-runtime.sh` (`web/e2e/runtime/*.spec.ts`): 88 pruebas OK | ver `infra/validation` | | Automatizado OK |
+| E2E con API simulada | `web/e2e/states.spec.ts`: 59 pruebas definidas por proyecto (`--list`); ejecutadas (resto omitidas por diseño): 57 en chromium, firefox y mobile-chromium (2 omitidas) y 55 en webkit y mobile-webkit (4 omitidas, p. ej. Tab por enlaces). Corrida final de C11 de `states` + `a11y` + `motion` juntas (127 definidas por proyecto): chromium 117 OK / 10 omitidas, firefox 114 / 13, webkit 112 / 15, mobile-chromium 121 / 6, mobile-webkit 118 / 9, 0 fallos | chromium, firefox, webkit, mobile-chromium, mobile-webkit | | Automatizado OK |
+| E2E contra el runtime de producción | `bash infra/validation/e2e-runtime.sh` (`web/e2e/runtime/*.spec.ts`), corrida final de C11: 104 pruebas OK, 0 omitidas, 0 fallos = 88 de public y admin (public 19 x 4 proyectos + admin 6 x 2: chromium y firefox) + 16 de `a11y-runtime` (4 x 4 proyectos); proyectos chromium, firefox, webkit y mobile-chromium (no hay mobile-webkit en el runtime) | chromium, firefox, webkit, mobile-chromium | | Automatizado OK |
 | Idioma ES/EN | `states.spec.ts` (rutas `/` y `/en`, cambio de idioma, `hreflang`) | los cinco proyectos | | Automatizado OK |
 | Tema claro/oscuro | `states.spec.ts` (persistencia y `data-theme`) + `motion.spec.ts` > themes (beats legibles en ambos) | los cinco proyectos | | Automatizado OK |
 | Navegación | `states.spec.ts` (nav llega a cada sección, menú móvil, foco, Escape) | los cinco proyectos (Tab por enlaces no aplica a WebKit, que no tabula enlaces por defecto) | | Automatizado OK |
@@ -49,7 +49,7 @@ Definido en `.github/workflows/ci.yml`, **aún no ejecutado en GitHub (push pend
 
 | Ítem | Evidencia automatizada | Navegadores cubiertos | Evidencia manual de Luciano | Estado |
 | --- | --- | --- | --- | --- |
-| Pruebas unitarias / suite completa | Suite de Laravel: 742 pruebas OK, 4468 aserciones, 766 s (re-verificada en C9; 729 en `docs/testing/V1_PHASE_B.md` + 13 de C9) | n/a | | Automatizado OK |
+| Pruebas unitarias / suite completa | Suite de Laravel: 742 pruebas OK, 4468 aserciones (766 s en C9; 798 s en la regresión final de C11; 729 en `docs/testing/V1_PHASE_B.md` + 13 de C9) | n/a | | Automatizado OK |
 | API pública | `Api/V1/PublicApiContractTest` (11), `Api/V1/LocalizedContentApiTest` (6), `ApiVersionTest` (versión, 404/405 y envoltorio de error), `HealthTest` | n/a | | Automatizado OK |
 | Autenticación | `Admin/PanelAccessTest` (5: invitado redirigido al login, `is_admin` no asignable en masa), `Admin/AdminAccessHardeningTest` (4: sin registro ni reseteo, logout invalida sesión, login limitado), `Admin/SessionCookieConfigurationTest` (2), `Console/BootstrapAdminTest` (8), `Console/ResetAdminPasswordTest` (10) | n/a | | Automatizado OK |
 | Autorización | `Admin/PanelAccessTest` (no administrador: 403), `Admin/FilamentResourceAuthorizationTest` (1, nueva en C9: los diez recursos y las páginas de edición redirigen a invitados, dan 403 a no administradores y 200 a administradores), `Domain/EditorialMutationGuardTest` | n/a | | Automatizado OK |
@@ -63,12 +63,12 @@ Definido en `.github/workflows/ci.yml`, **aún no ejecutado en GitHub (push pend
 | Recursos JSON | `Documentation/ApiContractDocumentationTest` (9: `docs/api/PUBLIC_API_V1.md` verificado contra el código), `Api/V1/PublicApiContractTest` (forma exacta, orden, sin campos internos) | n/a | | Automatizado OK |
 | Migraciones desde cero | `Database/MigrationsFromEmptyTest` (1, nueva en C9: `migrate:fresh`, segundo `migrate` sin cambios, `migrate:rollback` y `migrate`), `Database/PhaseFourSchemaTest`, `PhaseSixSchemaTest`, `ProjectImageMigrationTest`; toda la suite parte de `migrate:fresh` | n/a | | Automatizado OK |
 | Seed | `DatabaseSeederTest` (el seed por defecto no crea cuentas ni contenido), `Database/PortfolioContentSeederTest`, `PhaseSixDraftContentSeederTest`, `Console/ImportInitialPortfolioContentTest` (24: rechaza segunda ejecución, rechaza root y usuario sin propiedad de los medios, siempre borradores, compensa fallos). Nunca se ejecutó contra datos persistentes | n/a | | Automatizado OK |
-| Análisis estático | Larastan nivel 1 | n/a | | Parcial (solo nivel 1: `phpstan.neon` `level: 1`, 0 errores; no se afirma un nivel superior) |
-| Formato | Pint (`vendor/bin/pint --test`, preset laravel): 265 archivos sin incidencias | n/a | | Automatizado OK |
+| Análisis estático | Larastan nivel 1 (`vendor/bin/phpstan analyse`, re-verificado en C11: `[OK] No errors`) | n/a | | Parcial (solo nivel 1: `phpstan.neon` `level: 1`, 0 errores; no se afirma un nivel superior) |
+| Formato | Pint (`vendor/bin/pint --test`, preset laravel): 265 archivos sin incidencias (re-verificado en C11) | n/a | | Automatizado OK |
 
 ## Animaciones (escena de scroll con video)
 
-Evidencia: `web/e2e/motion.spec.ts` (`cd web && pnpm build && pnpm exec playwright test e2e/motion.spec.ts`). 82 pruebas definidas por corrida completa. Dos corridas consecutivas (antes de añadir los 2 `test.fixme` de A-2) dieron: chromium 14 OK / 2 omitidas, firefox 11 / 5, webkit 11 / 5, mobile-chromium 14 / 2, mobile-webkit 13 / 3, 0 fallos. Tras añadir los fixme, la corrida de chromium+firefox dio 25 OK / 11 omitidas (los OK no cambian; cada proyecto suma 2 omitidas por los fixme de A-2). Las omisiones son deliberadas (CPU throttling solo en Chromium de escritorio; `bringToFront` real solo en Chromium; rotación y touch solo en proyectos móviles).
+Evidencia: `web/e2e/motion.spec.ts` (`cd web && pnpm build && pnpm exec playwright test e2e/motion.spec.ts`). 82 pruebas definidas por corrida completa. Corrida final de C11 (junto con `states` y `a11y`, ver la fila de E2E simulado): 0 fallos en los cinco proyectos; los `test.fixme` de A-2 cuentan como omitidos. Dos corridas consecutivas anteriores (antes de añadir los 2 `test.fixme` de A-2) dieron: chromium 14 OK / 2 omitidas, firefox 11 / 5, webkit 11 / 5, mobile-chromium 14 / 2, mobile-webkit 13 / 3, 0 fallos. Tras añadir los fixme, la corrida de chromium+firefox dio 25 OK / 11 omitidas (los OK no cambian; cada proyecto suma 2 omitidas por los fixme de A-2). Las omisiones son deliberadas (CPU throttling solo en Chromium de escritorio; `bringToFront` real solo en Chromium; rotación y touch solo en proyectos móviles).
 
 Observables (el progreso de scroll es estado de React y no se expone): opacidad de los tres beats `#top section[aria-hidden]`, clase `text-scene-light` de `header nav` (desde progreso 0,70), y para el frame `video.currentTime` (camino de respaldo; ver limitación 4) o el hash de píxeles del canvas si el banco estuviera activo.
 
@@ -106,6 +106,10 @@ Mutaciones temporales (revertidas con `git checkout`, árbol limpio) que hiciero
 1. Quitar los listeners `resize`/`orientationchange` de `useVideoScrub`: fallan resize y rotación en chromium y mobile-chromium (umbral de nav tras el cambio de viewport).
 2. Congelar el avance de frame con `p > 0` en el tick: fallan las dos pruebas de scroll rápido (el frame no converge al del tope).
 3. Añadir `preventDefault()` en `wheel` (listener no pasivo): falla la prueba de rueda/touchpad (el scroll nativo no avanza).
+
+## Regresión final (C11)
+
+Resultados completos y comandos en `docs/testing/V1_PHASE_C.md`; defectos y hallazgos en `docs/testing/V1_ERROR_REPORT.md`. Resumen: Vitest 132 OK; Playwright simulado (`states` + `a11y` + `motion`, 127 definidas por proyecto) 0 fallos en los cinco proyectos; E2E de runtime 104 OK (88 public/admin + 16 a11y runtime); humo de producción 161/0; backend 742 OK; Pint, Larastan nivel 1, validador del repositorio, Compose, Caddy, actionlint, `composer audit`, `pnpm audit` y gitleaks (296 commits) sin hallazgos. La columna manual sigue vacía.
 
 ## Resumen de estado
 
