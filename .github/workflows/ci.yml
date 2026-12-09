@@ -155,17 +155,17 @@ jobs:
         working-directory: .
         run: bash infra/validation/e2e-runtime.sh --project=chromium
 
-      # The admin spec turns trace, video and screenshots OFF, so the
-      # disposable administrator password never reaches these files. The
-      # remaining specs handle only synthetic public content.
+      # Only the raw test results are uploaded, not the HTML report: the report
+      # records step titles and could include the value typed into the admin
+      # login field. The admin spec turns trace, video and screenshots OFF; the
+      # remaining specs handle only synthetic public content. The password is
+      # random per run and valid only for a stack destroyed at the end of the job.
       - name: Upload Playwright runtime report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-runtime
-          path: |
-            web/playwright-report-runtime
-            web/test-results-runtime
+          path: web/test-results-runtime
           retention-days: 7
           if-no-files-found: ignore
 
