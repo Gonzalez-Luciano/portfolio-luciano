@@ -1,0 +1,106 @@
+# V1 — Matriz de QA
+
+Esqueleto de la matriz de QA de la Fase 10 del `ROADMAP.md`. Las filas son los ítems de la fase; las columnas separan la **evidencia automatizada** (archivo de prueba / comando / resultado real de esta rama), los **navegadores cubiertos**, la **evidencia manual de Luciano** y el **estado**.
+
+**Reglas de lectura.**
+
+- La columna *Evidencia manual de Luciano* está **vacía a propósito**: la completa Luciano. Ninguna fila manual se marca como superada aquí.
+- Estados usados: `Automatizado OK` (hay prueba automatizada que pasa y cubre el ítem), `Parcial` (cubre solo una parte, ver nota), `Manual pendiente` (requiere dispositivo/persona real), `Pendiente (C9)` (lo completa la tarea C9 del backend), `Abierto` (hallazgo sin resolver).
+- Navegadores automatizados: proyectos de Playwright `chromium`, `firefox`, `webkit` (escritorio, 1280x800), `mobile-chromium` (Pixel 7) y `mobile-webkit` (iPhone 14).
+
+## Limitaciones generales (honestas)
+
+1. **WebKit de Playwright en Windows no es Safari.** Es el motor WebKit sin la integración de Safari (otro compositor, sin los límites de memoria/video de iOS, sin autoplay/gestos reales). Un resultado verde en `webkit`/`mobile-webkit` **no** prueba Safari ni un iPhone reales.
+2. **Firefox no registra recursos fallidos** como errores de consola; la guardia de consola de las pruebas no detecta una imagen o video que falle a cargar en Firefox (sí detecta errores de página y CSP).
+3. **No hay gating de contraste a nivel de píxel** sobre la escena (video/canvas/SVG): axe no lo evalúa y CI solo verifica los pares de tokens (`web/src/lib/contrast.test.ts`). Hallazgo **F-1 abierto** (ver `V1_ACCESSIBILITY.md`).
+4. **El camino WebCodecs (banco de frames en canvas) no se ejerce en ningún navegador en la build actual.** Ver "Hallazgos de animación" (A-1): `buildFrameBank` nunca llama a `decoder.configure()`, por lo que `decode()` lanza `InvalidStateError`, el hook revierte y la escena usa siempre `video.currentTime`. Todas las pruebas de animación recorren por tanto el camino de respaldo, también en Chromium.
+5. **Touch, touchpad y rotación reales son manuales.** Las pruebas simulan: rueda del ratón, deltas pequeños continuos, teclado, eventos táctiles CDP (solo Chromium móvil) y cambios de viewport. No sustituyen un dedo, un touchpad ni un giro físico.
+6. Las mediciones de CPU throttling son de un solo equipo de desarrollo (Windows, Chromium de Playwright, headless): son un detector de regresiones catastróficas, no un presupuesto de rendimiento ni una puntuación tipo Lighthouse.
+
+## Frontend
+
+| Ítem | Evidencia automatizada | Navegadores cubiertos | Evidencia manual de Luciano | Estado |
+| --- | --- | --- | --- | --- |
+| Lint | `pnpm lint` (oxlint `--deny-warnings`): 0 avisos | n/a | | Automatizado OK |
+| Type check | `pnpm typecheck` (`tsc --noEmit` + `tsconfig.e2e.json`): sin errores | n/a | | Automatizado OK |
+| Build | `pnpm build` (Vite): OK | n/a | | Automatizado OK |
+| Unitarias | `pnpm test:run` (Vitest): 26 archivos, 132 pruebas OK | n/a | | Automatizado OK |
+| Integración (contrato front/API) | `web/src/lib/api.test.ts` (validación en runtime de respuestas) + mocks en `web/e2e/fixtures/api.ts` | n/a | | Automatizado OK |
+| E2E con API simulada | `web/e2e/states.spec.ts`: 57 pruebas por proyecto de escritorio y 55 por proyecto móvil (`pnpm exec playwright test e2e/states.spec.ts`) | chromium, firefox, webkit, mobile-chromium, mobile-webkit | | Automatizado OK |
+| E2E contra el runtime de producción | `bash infra/validation/e2e-runtime.sh` (`web/e2e/runtime/*.spec.ts`): 88 pruebas OK | ver `infra/validation` | | Automatizado OK |
+| Idioma ES/EN | `states.spec.ts` (rutas `/` y `/en`, cambio de idioma, `hreflang`) | los cinco proyectos | | Automatizado OK |
+| Tema claro/oscuro | `states.spec.ts` (persistencia y `data-theme`) + `motion.spec.ts` > themes (beats legibles en ambos) | los cinco proyectos | | Automatizado OK |
+| Navegación | `states.spec.ts` (nav llega a cada sección, menú móvil, foco, Escape) | los cinco proyectos (Tab por enlaces no aplica a WebKit, que no tabula enlaces por defecto) | | Automatizado OK |
+| Contacto (sin formulario) | `states.spec.ts` (enlaces LinkedIn/GitHub/correo) | los cinco proyectos | | Automatizado OK |
+| CV | `states.spec.ts` (enlace de descarga por idioma) | los cinco proyectos | | Automatizado OK |
+| Proyectos con contenido / sin contenido | `states.spec.ts` (escenarios `full` y `zeroProjects`) | los cinco proyectos | | Automatizado OK |
+| API caída / lenta | `states.spec.ts` (`regionFailure`, `structuralFailure`, `slow`, reintento) | los cinco proyectos | | Automatizado OK |
+| 404 | `states.spec.ts` / runtime `public.spec.ts` | ver cada suite | | Automatizado OK |
+| Accesibilidad automática | `web/e2e/a11y.spec.ts` (axe-core, WCAG 2.2 A/AA, ES/EN, claro/oscuro, escritorio y móvil): 0 `serious`/`critical`; `web/src/lib/contrast.test.ts` (ratios de tokens); informe `docs/testing/V1_ACCESSIBILITY.md` | chromium, firefox, webkit y móviles según proyecto | | Parcial (texto de la escena no evaluable por axe; F-1 abierto) |
+| Accesibilidad manual (lector de pantalla, zoom, teclado real) | no automatizable | n/a | | Manual pendiente |
+| Responsive | `states.spec.ts` + `a11y.spec.ts` por viewport de proyecto + `motion.spec.ts` > resize/rotation (sin desborde horizontal) | los cinco proyectos | | Parcial (sin dispositivos reales) |
+| Navegadores | Los cinco proyectos de Playwright (ver limitaciones 1 y 2) | Chromium, Firefox, WebKit (no Safari), emulación Pixel 7 / iPhone 14 | | Parcial (Safari/iPhone, Chrome Android y Firefox reales: manual) |
+
+## Backend
+
+| Ítem | Evidencia automatizada | Navegadores cubiertos | Evidencia manual de Luciano | Estado |
+| --- | --- | --- | --- | --- |
+| Pruebas unitarias / suite completa | Suite de Laravel: 729 pruebas OK (`docs/testing/V1_PHASE_B.md`) | n/a | | Automatizado OK (re-verificación final: C9) |
+| API pública | Pruebas de feature de la API `/api/v1` (incluidas en la suite) | n/a | | Pendiente (C9) |
+| Autenticación | | n/a | | Pendiente (C9) |
+| Autorización | | n/a | | Pendiente (C9) |
+| Publicación | | n/a | | Pendiente (C9) |
+| Borradores no públicos | | n/a | | Pendiente (C9) |
+| Traducciones | | n/a | | Pendiente (C9) |
+| Archivos / media | | n/a | | Pendiente (C9) |
+| Rate limiting | | n/a | | Pendiente (C9) |
+| CORS | | n/a | | Pendiente (C9) |
+| Validaciones | | n/a | | Pendiente (C9) |
+| Recursos JSON | | n/a | | Pendiente (C9) |
+| Migraciones desde cero | | n/a | | Pendiente (C9) |
+| Seed | | n/a | | Pendiente (C9) |
+| Análisis estático | Larastan nivel 1 | n/a | | Parcial (solo nivel 1; confirmar en C9) |
+| Formato | Pint | n/a | | Pendiente (C9) |
+
+## Animaciones (escena de scroll con video)
+
+Evidencia: `web/e2e/motion.spec.ts` (`cd web && pnpm build && pnpm exec playwright test e2e/motion.spec.ts`). 80 pruebas definidas; por proyecto, dos corridas consecutivas dieron el mismo resultado: chromium 14 OK / 2 omitidas, firefox 11 / 5, webkit 11 / 5, mobile-chromium 14 / 2, mobile-webkit 13 / 3, 0 fallos. Las omisiones son deliberadas (CPU throttling solo en Chromium de escritorio; `bringToFront` real solo en Chromium; rotación y touch solo en proyectos móviles).
+
+Observables (el progreso de scroll es estado de React y no se expone): opacidad de los tres beats `#top section[aria-hidden]`, clase `text-scene-light` de `header nav` (desde progreso 0,70), y para el frame `video.currentTime` (camino de respaldo; ver limitación 4) o el hash de píxeles del canvas si el banco estuviera activo.
+
+| Ítem | Evidencia automatizada | Navegadores cubiertos | Evidencia manual de Luciano | Estado |
+| --- | --- | --- | --- | --- |
+| Rueda del ratón | `motion.spec.ts` > fast scroll (deltas grandes) e input modalities (deltas tipo muesca); `preventDefault` en `wheel` espiado: 0 llamadas | chromium, firefox, webkit, mobile-chromium; en mobile-webkit Playwright no soporta `mouse.wheel` y se usa `window.scrollBy` (límite registrado) | | Automatizado OK (rueda real: manual) |
+| Touchpad | `motion.spec.ts` > input modalities (60 deltas de 6 px continuos) | igual que rueda | | Manual pendiente (simulado; touchpad real no probado) |
+| Touch | `motion.spec.ts` > touch swipe: eventos táctiles CDP `Input.dispatchTouchEvent` (`Input.synthesizeScrollGesture` no hace nada en emulación móvil headless); `touchmove` no se previene | mobile-chromium; mobile-webkit usa `scrollBy` (sin primitiva de swipe en WebKit) | | Manual pendiente (dedo real en iPhone/Android) |
+| Teclado | `motion.spec.ts` > input modalities: PageDown, Espacio, ArrowDown, End, Home desplazan la escena; el foco sale de la escena con Tab; teclas de scroll no se previenen | los cinco proyectos | | Automatizado OK |
+| Movimiento reducido | `states.spec.ts` (no se construye `VideoDecoder`, canvas apagado) + `motion.spec.ts` > reduced motion (beats legibles en varias posiciones; ver A-2 sobre el bucle rAF) | los cinco proyectos | | Automatizado OK (con hallazgo A-2) |
+| Pestaña en segundo plano | `motion.spec.ts` > background tab: estado oculto simulado y cambio real de pestaña (Chromium). Ver A-2 | simulado: los cinco; real: chromium, mobile-chromium (en headless la pestaña no queda `hidden`: medición no concluyente) | | Parcial (hallazgo A-2; sin prueba en navegador real con pestaña oculta) |
+| Scroll rápido | `motion.spec.ts` > fast scroll: arriba->abajo->arriba, estado final = posición final (beat 1, nav no clara, frame converge al del tope), sin errores de consola | los cinco proyectos | | Automatizado OK (camino de respaldo; WebKit tarda ~1 s en converger tras una ráfaga) |
+| Resize | `motion.spec.ts` > resize: escritorio -> 390x844 -> escritorio, sin desborde horizontal, umbral de nav (0,70) y beats consistentes tras cada cambio | los cinco proyectos | | Automatizado OK |
+| Rotación móvil | `motion.spec.ts` > rotation: 390x844 -> 844x390 -> 390x844 (viewport + `orientationchange`) | mobile-chromium, mobile-webkit | | Manual pendiente (giro físico) |
+| Bajo rendimiento | `motion.spec.ts` > CPU throttling, solo Chromium: recorrido de la escena en 30 pasos de rueda a 4x y 6x. Medido: 4x scroll 2127-2235 ms, p50 16,7 ms, p95 16,8-33,4 ms, 0-1 long task (máx. 50 ms); 6x scroll 2393-2431 ms, p50 16,7 ms, p95 33,4 ms, 0 long tasks. Cotas blandas: scroll < 20 s, sin errores, p95 < 250 ms a 4x | chromium (escritorio) | | Automatizado OK (solo detecta regresiones catastróficas; dispositivo gama baja real: manual) |
+| Modo claro | `motion.spec.ts` > themes: beats 1/2/3 visibles (DOM + opacidad 1 tras estabilizar) | los cinco proyectos | | Parcial (legibilidad de DOM, no contraste de píxel; F-1) |
+| Modo oscuro | igual | los cinco proyectos | | Parcial (idem) |
+| Assets del video V4 intactos | `motion.spec.ts` > V4 scroll video assets: el servido y el del repositorio coinciden con el tag `v0.9.2` (sha256 `925bd290...bce18` video, `653298dd...7ad` póster; 2.328.248 y 14.012 bytes) | n/a | | Automatizado OK |
+
+### Hallazgos de animación
+
+- **A-1 (defecto reproducible, requiere decisión; no se corrigió).** `buildFrameBank` (`web/src/useVideoScrub.ts`) crea el `VideoDecoder` y valida `isConfigSupported`, pero nunca llama a `decoder.configure(config)`. `decoder.decode()` lanza `InvalidStateError: Cannot call 'decode' on an unconfigured codec`; el `catch` revierte y la escena queda siempre en el camino `video.currentTime` (el canvas nunca pasa a opacidad 1). Medido en Chromium 159: tras 8 s el canvas sigue en opacidad 0. Una sonda temporal con `decoder.configure(config)` hizo que el canvas se activara, pero habilita un camino de 121 blobs WebP nunca ejercido en producción (memoria, mezcla, LRU), así que se deja la decisión a Luciano. Una prueba de scroll rápido con hash de píxeles ya está lista para el día en que se active; con la sonda pasó la variante programática y falló la variante de rueda (sin investigar, sin cambios en la app).
+- **A-2 (medición, posible incumplimiento de AGENTS.md).** El hook ejecuta `requestAnimationFrame(tick)` de forma ininterrumpida: ~61 callbacks/s en Chromium con la escena quieta (también con `prefers-reduced-motion`), ~88-100/s en Firefox, 3-6/s en WebKit headless. No hay manejo de `visibilitychange`; con el estado oculto simulado el ritmo no baja (61 -> 60/s en Chromium). En headless Chromium un segundo `page` con `bringToFront` no deja la primera `hidden`, así que no se pudo medir el estrangulamiento real del navegador. AGENTS.md pide no animar innecesariamente en pestañas en segundo plano; el navegador suele pausar rAF por su cuenta, pero la aplicación no lo garantiza ni se detiene tras asentarse el scroll (el único recorte propio es `onScreen`, que solo evita el dibujo, no el bucle). Corregirlo (pausar el bucle en reposo/oculto) es una decisión de diseño; la prueba solo acota (<= 130/s) y registra.
+- **A-3 (observación, no defecto).** En WebKit el seek de `video.currentTime` tras una ráfaga de scroll rápido tarda ~1 s en converger a 0 (mientras `seeking` es verdadero); la prueba espera la convergencia por sondeo.
+
+### Falsificabilidad de las pruebas de animación
+
+Mutaciones temporales (revertidas con `git checkout`, árbol limpio) que hicieron fallar las pruebas:
+
+1. Quitar los listeners `resize`/`orientationchange` de `useVideoScrub`: fallan resize y rotación en chromium y mobile-chromium (umbral de nav tras el cambio de viewport).
+2. Congelar el avance de frame con `p > 0` en el tick: fallan las dos pruebas de scroll rápido (el frame no converge al del tope).
+3. Añadir `preventDefault()` en `wheel` (listener no pasivo): falla la prueba de rueda/touchpad (el scroll nativo no avanza).
+
+## Resumen de estado
+
+- Automatizado OK en frontend: lint, tipos, build, unitarias, E2E simulado y de runtime, i18n, tema, navegación, contacto, CV, proyectos, API caída, 404.
+- Parcial: accesibilidad (F-1 abierto), navegadores (sin Safari/iPhone reales), animaciones de pestaña oculta y claro/oscuro a nivel de píxel.
+- Pendiente (C9): todas las filas de backend salvo la suite completa y Larastan nivel 1.
+- Manual de Luciano: la columna entera sigue vacía; touch, touchpad, rotación y rendimiento en dispositivo real son manuales.
