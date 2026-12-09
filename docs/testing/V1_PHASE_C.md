@@ -77,7 +77,7 @@ No se rellenó ninguna celda de resultado.
 | 13 | Proyectos, experiencia y casos | Contenido sintético coherente; sin proyectos publicados la sección se comporta bien | | | | | | | | |
 | 14 | Admin: inicio y cierre de sesión | Entrar a `/admin/login` con el administrador desechable y salir | | | | | | | | |
 | 15 | Calidad visual general | Impresión global de tipografía, espaciado, contraste y fluidez | | | | | | | | |
-| 16 | Lista manual de accesibilidad | Completar la sección 8 de `docs/testing/V1_ACCESSIBILITY.md` (teclado, foco, zoom, reflow, lector de pantalla) | | | | | | | | |
+| 16 | Lista manual de accesibilidad | Completar la sección 8 de `docs/testing/V1_ACCESSIBILITY.md` (teclado, foco, zoom, reflow, lector de pantalla, y las filas 13-15: foco no oculto 2.4.11, espaciado de texto 1.4.12, tamaño de objetivo 2.5.8) | | | | | | | | |
 | 17 | Filas manuales de la matriz | Completar la columna "Evidencia manual de Luciano" de `docs/testing/V1_QA_MATRIX.md` (touch real, touchpad real, rotación física, dispositivo de gama baja, Safari/iPhone, Chrome Android) | | | | | | | | |
 
 ## 5. Estado del hito

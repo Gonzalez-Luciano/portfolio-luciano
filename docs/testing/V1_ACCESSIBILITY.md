@@ -22,7 +22,7 @@ Suites: `web/e2e/a11y.spec.ts` (API simulada; `pnpm build` y `pnpm exec playwrig
 
 ## 3. Resultados automatizados
 
-Suite simulada, corrida dos veces en Chromium, mobile-chromium y Firefox: 142 pruebas pasan y 8 se omiten (el diálogo del menú solo existe en viewport angosto) en cada corrida, sin intermitencias.
+Suite simulada, corrida dos veces en Chromium, mobile-chromium y Firefox durante C6: 142 pruebas pasan y 8 se omiten (el diálogo del menú solo existe en viewport angosto) en cada corrida, sin intermitencias.
 
 | Página | Tema | Viewport | Estados cubiertos | serious / critical | moderate / minor |
 |---|---|---|---|---|---|
@@ -89,7 +89,7 @@ Todos se cubren con los ratios de la sección 5.
 - No se probó con lector de pantalla.
 - La escena (video/canvas) impide la medición automática de contraste; se cubrió con cálculo sobre tokens y muestreo de píxeles.
 - Filament es de terceros: solo se bloquea por `critical`; el resultado actual fue cero violaciones de cualquier impacto.
-- Webkit/Safari no se incluyó en las corridas de axe.
+- WebKit/Safari: la corrida de C6 no incluyó WebKit. La regresión final de C11 corrió `a11y.spec.ts` (junto con `states` y `motion`) también en `webkit` (112 OK, 15 omitidas, 0 fallos en la corrida conjunta) y `mobile-webkit` (118 OK, 9 omitidas, 0 fallos), y el runtime `a11y-runtime` en webkit (ver `docs/testing/V1_PHASE_C.md`). Eso es el WebKit de Playwright en Windows, no Safari ni un iPhone reales.
 
 ## 8. Lista de verificación manual (para Luciano)
 
@@ -110,3 +110,6 @@ Completar en las columnas de resultado. No se rellenó ningún resultado.
 | 10 | Lector de pantalla: lista de encabezados | Jerarquía coherente, un solo nivel 1 | | | | |
 | 11 | Lector de pantalla: nombres de enlaces y botones | Cada enlace/botón se entiende fuera de contexto (CV, correo, LinkedIn, GitHub, tema, idioma) | | | | |
 | 12 | Lector de pantalla: cambio de idioma | Se anuncia el cambio de idioma y el contenido se lee con la voz correcta | | | | |
+| 13 | **WCAG 2.4.11 foco no oculto** | Con Tab y Shift+Tab, comprobar que la navegación fija no tapa el elemento enfocado (también al subir) | | | | |
+| 14 | **WCAG 1.4.12 espaciado de texto** | Aplicar con una hoja de estilos de usuario o bookmarklet: interlineado 1,5, párrafos 2em, letras 0,12em, palabras 0,16em; nada debe recortarse ni superponerse | | | | |
+| 15 | **WCAG 2.5.8 tamaño de objetivo** | Los controles interactivos miden al menos 24x24 px CSS (la app usa `min-h-11` en muchos) en móvil y escritorio | | | | |
