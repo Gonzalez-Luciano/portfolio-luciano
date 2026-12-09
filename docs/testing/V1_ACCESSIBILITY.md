@@ -1,6 +1,8 @@
 # v1.0.0 — Informe de accesibilidad
 
-Fecha de la corrida: 2026-12-09. Rama `feat/v1.0.0-release-readiness`. Resultado global automatizado: **0 violaciones `serious`/`critical`** en todas las combinaciones. Los resultados manuales (sección 7) **no están completados**: los llena Luciano.
+Fecha de la corrida: 2026-12-09. Rama `feat/v1.0.0-release-readiness`.
+
+**Qué está demostrado y qué no.** axe-core encontró 0 violaciones `serious`/`critical` en el DOM que puede evaluar. El texto de la escena sobre video/canvas/SVG **no es evaluable por axe** (lo reporta como `incomplete`) y solo se cubre con el cálculo de ratios de los tokens y con un muestreo de píxeles, que dejó un **hallazgo abierto (F-1, sección 4.1)**: un peor caso de 2,5:1 en el texto del beat 3 en móvil. El contraste a nivel de píxel de la escena **no está verificado por CI**; CI solo verifica los pares de tokens (`web/src/lib/contrast.test.ts`). Los resultados manuales (sección 8) **no están completados**: los llena Luciano.
 
 ## 1. Alcance
 
@@ -24,8 +26,8 @@ Suite simulada, corrida dos veces en Chromium, mobile-chromium y Firefox: 142 pr
 
 | Página | Tema | Viewport | Estados cubiertos | serious / critical | moderate / minor |
 |---|---|---|---|---|---|
-| `/` (ES) | claro y oscuro | escritorio y móvil | carga inicial; beats de la escena al 8 %, 45 % y 80 %; secciones experience, projects, stack, about, contact; visor de galería abierto; acordeón de caso expandido | 0 | 0 |
-| `/en` (EN) | claro y oscuro | escritorio y móvil | los mismos | 0 | 0 |
+| `/` (ES) | claro y oscuro | escritorio y móvil | carga inicial; beats de la escena al 8 %, 45 % y 80 %; secciones experience, projects, stack, about, contact; visor de galería abierto; acordeón de caso expandido | 0 | 0 reales; mediciones `scene-unsampled` minor en carga inicial y beats (ver sección 4) |
+| `/en` (EN) | claro y oscuro | escritorio y móvil | los mismos | 0 | igual que `/` |
 | `/` y `/en` | claro y oscuro | móvil | menú (diálogo) abierto | 0 | 0 |
 | `/` y `/en` (runtime real) | claro | escritorio | inicial, contacto, visor de galería con contenido sintético real | 0 | 0 |
 | 404 estática (runtime real) | claro | escritorio | única | 0 | 0 |
@@ -39,10 +41,19 @@ Falsabilidad demostrada: al inyectar `<button></button>` y `<img>` sin `alt`, ax
 
 | Hallazgo | Disposición |
 |---|---|
-| Ninguna violación `moderate`/`minor` real (incluido `heading-order`) en las páginas públicas, 404 y login de Filament | Nada que corregir |
-| `color-contrast` sobre el header fijo y el texto de la escena mientras la escena es visible: axe mide mal (tema oscuro: toma el fondo del `body` `#1A1411` y reporta 1,2:1 con tinta `#2D251B`; la captura muestra el fondo claro real) | Falso positivo aceptado, verificado por captura y por cálculo con tokens (sección 5). La prueba excluye solo `header` y `#top` del chequeo de contraste en los estados de escena y registra esas mediciones como `scene-unsampled` (minor). El contraste del resto de la página, y del header en cuanto sale de la escena, sí pasa por axe |
+| Ninguna violación `moderate`/`minor` real (incluido `heading-order`, ahora asertado: sin niveles saltados) en las páginas públicas, 404 y login de Filament | Nada que corregir |
+| `color-contrast` sobre el header fijo y el texto de la escena mientras la escena es visible: axe mide mal (tema oscuro: toma el fondo del `body` `#1A1411` y reporta 1,2:1 con tinta `#2D251B`; la captura muestra el fondo claro real) | Se registraron 20 mediciones `scene-unsampled` (minor) por corrida de tres proyectos (12 en Chromium+Firefox de escritorio, 8 en móvil), todas del mismo origen: header y texto sobre la escena en carga inicial y beats. Falso positivo aceptado para el header, verificado por captura y por cálculo con tokens (sección 5); **no** se acepta para el texto del beat 3 (ver F-1). La prueba excluye solo `header` y `#top` del chequeo de contraste en los estados de escena y registra esas mediciones como `scene-unsampled` (minor). El contraste del resto de la página, y del header en cuanto sale de la escena, sí pasa por axe |
 
 No se modificó ningún token ni marcado: no se encontró ningún defecto real de accesibilidad. No hay correcciones `fix(web)` en este cambio.
+
+### 4.1 Hallazgos abiertos
+
+**F-1 (ABIERTO, escalado a Luciano) — contraste de peor caso 2,5:1 en el texto del beat 3 sobre halos de estrellas (móvil, ~80 % de scroll).**
+
+- Evidencia: muestreo de píxeles reales en la zona del texto (texto oculto) en viewport móvil 412x915, beat 3 al 80 %: el píxel más claro del fondo da 2,5:1 contra `scene-light` (`#F3E9DD`); el promedio del fondo (`#574335`) da aproximadamente 7,7:1. En escritorio el peor caso es 5,0:1.
+- Severidad (evaluación honesta): posible fallo de WCAG 1.4.3 (AA) en píxeles aislados, severidad media provisoria. El impacto real depende de cuántos píxeles de los glifos y qué área de texto quedan sobre un halo; el muestreo no lo midió. Si solo roza algunas letras en un instante del scroll, el impacto es bajo; si un halo cubre palabras completas, es un fallo de legibilidad.
+- Cómo decidir: mirar el beat 3 en un teléfono (o viewport móvil) en esa posición de scroll, en ambos temas, y juzgar si el texto es cómodamente legible (fila 5b de la lista manual).
+- Opciones para decidir, sin implementar ninguna: (a) sombra de texto o velo suave detrás del texto del beat 3; (b) reducir la opacidad de las estrellas bajo la columna de texto; (c) aceptarlo como excepción documentada.
 
 ## 5. Contraste de los beats de la escena
 
@@ -58,7 +69,7 @@ Calculado con la fórmula WCAG sobre los tokens de `docs/design/phase-6/DESIGN_T
 | Navegación sobre escena clara (`scene-ink`) | `#2D251B` sobre `#F5EFE6` | 13,20 | Pasa |
 | Navegación sobre escena oscura (`scene-light`) | `#F3E9DD` sobre `#1A1411` | 15,20 | Pasa |
 
-Muestreo de píxeles reales (zona del texto, con el texto oculto): promedio de fondo `#FEEFDE` al 8 %, `#F3E3D3` al 45 % y entre `#574335` (móvil) y `#45382F` (escritorio) al 80 %. El peor píxel puntual (halos de estrellas, trazos de sol/planta/nubes decorativos) baja a 3,5:1 en los beats 1-2 y a 2,5:1 (móvil) o 5,0:1 (escritorio) en el beat 3 al 80 %; son puntos aislados de decoración, no un fondo continuo, y no son un defecto automatizable. **Queda como punto de revisión visual manual** (sección 7): confirmar en móvil que el halo de las estrellas no se cruza con el texto del beat 3.
+Muestreo de píxeles reales (zona del texto, con el texto oculto): promedio de fondo `#FEEFDE` al 8 %, `#F3E3D3` al 45 % y entre `#574335` (móvil) y `#45382F` (escritorio) al 80 %. El peor píxel puntual (halos de estrellas, trazos de sol/planta/nubes decorativos) baja a 3,5:1 en los beats 1-2 y a 2,5:1 (móvil) o 5,0:1 (escritorio) en el beat 3 al 80 %; son píxeles de decoración detrás del texto. WCAG 1.4.3 mide los píxeles detrás del texto, así que puede ser un fallo AA real, no un tema decorativo. Esto no se descarta: es el hallazgo abierto F-1 (sección 4.1).
 
 ## 6. Elementos `incomplete` conocidos de axe
 
@@ -73,6 +84,7 @@ Todos se cubren con los ratios de la sección 5.
 
 ## 7. Limitaciones
 
+- El contraste a nivel de píxel de la escena no está verificado por CI. CI solo verifica los pares de tokens (`web/src/lib/contrast.test.ts`, mutación probada) y axe sobre el DOM evaluable.
 - axe-core detecta aproximadamente el 30-40 % de los problemas de WCAG; no valida orden de lectura, calidad del texto alternativo, ni experiencia con tecnologías de apoyo.
 - No se probó con lector de pantalla.
 - La escena (video/canvas) impide la medición automática de contraste; se cubrió con cálculo sobre tokens y muestreo de píxeles.
@@ -89,6 +101,7 @@ Completar en las columnas de resultado. No se rellenó ningún resultado.
 | 2 | Foco visible en cada control | Confirmar anillo de foco visible en enlaces, botones, galería, acordeón y menú | | | | |
 | 3 | Zoom del navegador al 200 % | Sin pérdida de contenido ni de funciones | | | | |
 | 4 | Reflow a 320 px CSS (zoom 400 % en 1280 px) | Sin scroll horizontal ni contenido cortado | | | | |
+| 5b | **F-1**: beat 3 en teléfono o viewport móvil a ~80 % de scroll, en tema claro y oscuro | ¿El texto es cómodamente legible con los halos de estrellas detrás? Anotar si algún halo cubre palabras completas | | | | |
 | 5 | Viewport móvil real | Objetivos táctiles cómodos, menú usable, texto legible, halo de estrellas del beat 3 sin cruzar el texto | | | | |
 | 6 | Movimiento reducido (ajuste del sistema operativo) | La escena no se anima, el contenido sigue legible y completo | | | | |
 | 7 | Nada crítico depende solo de hover | Toda información y acción es alcanzable con teclado y táctil | | | | |
