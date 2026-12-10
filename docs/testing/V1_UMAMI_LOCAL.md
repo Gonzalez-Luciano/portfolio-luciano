@@ -235,7 +235,7 @@ La pila queda levantada para la prueba manual de Luciano:
 Chrome con perfil desechable (no toca tu Chrome normal ni el sitio real):
 
 ```text
-chrome.exe --user-data-dir="%TEMP%\umami-test-profile" --host-resolver-rules="MAP lucianogonzalez.dev 127.0.0.1,MAP analytics.lucianogonzalez.dev 127.0.0.1" --ignore-certificate-errors https://lucianogonzalez.dev:8443/
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="%TEMP%\portfolio-umami-profile" --host-resolver-rules="MAP lucianogonzalez.dev 127.0.0.1,MAP analytics.lucianogonzalez.dev 127.0.0.1" --ignore-certificate-errors https://lucianogonzalez.dev:8443/
 ```
 
 Mientras ese Chrome está abierto, los dos nombres solo apuntan a este equipo; al cerrarlo no queda ningún cambio. El desmontaje se hace después de tu aprobación, por nombre exacto de proyecto (`portfolio-v1-umami`, `portfolio-v1-analytics`) y con `down -v`.
