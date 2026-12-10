@@ -4,6 +4,8 @@ Evidencia de que el tracker del portfolio llega a una instancia **desechable** d
 
 El arnés vive solo en el directorio ignorado por Git `.superpowers/umami-local/` y **no** se añade a `compose.production.yaml`. Lo único versionado es el spec (`web/e2e/analytics-ingestion.spec.ts`), su configuración (`web/playwright.umami.config.ts`, script `pnpm e2e:umami`) y este documento. El spec no corre en `playwright test` ni en CI (`testIgnore` en `playwright.config.ts` y `UMAMI_E2E=1` obligatorio).
 
+Configuración del sitio, Goals y Board (D4): `docs/runbooks/UMAMI.md`; investigación de funciones: `docs/testing/V1_UMAMI_FEATURES.md`.
+
 ## Imágenes fijadas
 
 | Imagen | Tag | Digest |
