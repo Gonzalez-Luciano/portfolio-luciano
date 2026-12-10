@@ -5,7 +5,7 @@ import { chromium, expect, test, type BrowserContext, type ConsoleMessage, type 
  * Local Umami ingestion proof (spec 4.9 of the v1.0.0 release-readiness design). Skipped unless
  * `UMAMI_E2E=1`. Needs a disposable Umami provider and the portfolio production runtime (contract: `docs/runbooks/UMAMI.md`; evidence: `docs/testing/V1_UMAMI_LOCAL.md`):
  *
- *   E2E_SITE_URL        https://lucianogonzalez.dev:8443   (TLS terminator on loopback)
+ *   E2E_SITE_URL        https://lucianogonzalez.dev:<port>   (required; TLS terminator on loopback)
  *   UMAMI_WEBSITE_ID    the disposable website UUID (never committed)
  *   UMAMI_DB_CMD        a psql prefix reading SQL from stdin, e.g.
  *                       <command running psql against the Umami database> -At -F "|"
@@ -17,7 +17,11 @@ import { chromium, expect, test, type BrowserContext, type ConsoleMessage, type 
 const ENABLED = process.env.UMAMI_E2E === '1'
 // UMAMI_E2E_MODE=off runs only the analytics-OFF proof against a web container recreated without (or with invalid) analytics values.
 const OFF_MODE = process.env.UMAMI_E2E_MODE === 'off'
-const SITE = (process.env.E2E_SITE_URL ?? 'https://lucianogonzalez.dev:8443').replace(/\/$/, '')
+// Required (no default): the port belongs to whichever local stack is under test, never guess it.
+const SITE = (process.env.E2E_SITE_URL ?? '').replace(/\/$/, '')
+if (ENABLED && SITE === '') {
+  throw new Error('E2E_SITE_URL is required with UMAMI_E2E=1 (portfolio origin, e.g. https://lucianogonzalez.dev:<port>); see docs/runbooks/UMAMI.md.')
+}
 const WEBSITE_ID = process.env.UMAMI_WEBSITE_ID ?? ''
 const DB_CMD = process.env.UMAMI_DB_CMD ?? ''
 const SITE_HOST = 'lucianogonzalez.dev'

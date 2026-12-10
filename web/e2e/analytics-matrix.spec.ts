@@ -10,7 +10,7 @@ import { chromium, expect, test, type Browser, type BrowserContext, type Page } 
  * salt), and the spec reads the `sessionId` from its own `/api/send` responses. Other data in the database
  * (earlier runs, manual tests) cannot leak into the counts.
  *
- *   E2E_SITE_URL          https://lucianogonzalez.dev:8443
+ *   E2E_SITE_URL          https://lucianogonzalez.dev:<port>   (required)
  *   UMAMI_WEBSITE_ID      disposable website UUID (never committed)
  *   UMAMI_DB_CMD          psql prefix reading SQL from stdin
  *   UMAMI_ADMIN_PASSWORD  optional; enables the Realtime and Umami API checks (never committed)
@@ -20,7 +20,11 @@ import { chromium, expect, test, type Browser, type BrowserContext, type Page } 
  */
 const ENABLED = process.env.UMAMI_E2E === '1'
 const OFF_MODE = process.env.UMAMI_E2E_MODE === 'off'
-const SITE = (process.env.E2E_SITE_URL ?? 'https://lucianogonzalez.dev:8443').replace(/\/$/, '')
+// Required (no default): the port belongs to whichever local stack is under test, never guess it.
+const SITE = (process.env.E2E_SITE_URL ?? '').replace(/\/$/, '')
+if (ENABLED && SITE === '') {
+  throw new Error('E2E_SITE_URL is required with UMAMI_E2E=1 (portfolio origin, e.g. https://lucianogonzalez.dev:<port>); see docs/runbooks/UMAMI.md.')
+}
 const UMAMI = SITE.replace('://lucianogonzalez.dev', '://analytics.lucianogonzalez.dev')
 const WEBSITE_ID = process.env.UMAMI_WEBSITE_ID ?? ''
 const DB_CMD = process.env.UMAMI_DB_CMD ?? ''
