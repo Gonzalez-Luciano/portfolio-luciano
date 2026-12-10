@@ -15,8 +15,10 @@ Investigación de las funciones de Umami frente a lo que necesita este portfolio
 | Overview (visitantes, vistas, visitas, rebote, duración, tablas por dimensión) | Sí | ON | |
 | Events (eventos personalizados con `data-umami-event`) | Sí: los cuatro clics de contacto | ON, sin propiedades | Si se añaden eventos, definirlos en `analytics-events.ts` primero |
 | Goals | Sí: convierten los cuatro eventos en tasa | ON (4 Goals de evento) | Goal de tipo página si se añade una página de destino |
-| Boards | Sí: una vista resumen privada | ON (`Portfolio Overview`, privado) | Si se quiere un tablero distinto por idioma |
-| Realtime | Sí, para verificar despliegues y pruebas | ON (viene con el sitio; no es "usuarios ahora", son 30 min) | |
+| Boards | Sí: una vista analítica detallada privada | ON (`Portfolio Overview`, privado, 12 componentes) | Si se quiere un tablero distinto por idioma |
+| Dashboard personal (`/dashboard`, board `type: dashboard`, `GET/POST /api/dashboard`) | Sí: resumen de inicio con métricas, gráfico, Goals y Realtime | ON (solo el sitio del portfolio) | |
+| Preferencias (idioma, zona horaria, formato de hora, rango por defecto) | Sí | Por navegador: `localStorage`, no hay ajuste de servidor | Ver runbook |
+| Realtime | Sí, para verificar despliegues y pruebas | ON (sección nativa; en el Dashboard solo `RealtimeActiveUsers` y `RealtimeHeader`, no en el Board) | |
 | Funnels | No: no hay flujo multipaso; pageview a CV duplicaría el Goal | OFF | Si aparece un flujo de varios pasos (p. ej. formulario de contacto) |
 | Journeys | Poco: sitio de una sola página | OFF | Con tráfico real suficiente y dudas de navegación |
 | Cohorts | No: sin identidad de usuario | OFF | Con volumen y comparativas de campañas |

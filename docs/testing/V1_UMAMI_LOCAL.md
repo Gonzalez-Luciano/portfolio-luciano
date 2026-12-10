@@ -4,7 +4,7 @@ Evidencia de que el tracker del portfolio llega a una instancia **desechable** d
 
 El arnés vive solo en el directorio ignorado por Git `.superpowers/umami-local/` y **no** se añade a `compose.production.yaml`. Lo único versionado es el spec (`web/e2e/analytics-ingestion.spec.ts`), su configuración (`web/playwright.umami.config.ts`, script `pnpm e2e:umami`) y este documento. El spec no corre en `playwright test` ni en CI (`testIgnore` en `playwright.config.ts` y `UMAMI_E2E=1` obligatorio).
 
-Configuración del sitio, Goals y Board (D4): `docs/runbooks/UMAMI.md`; investigación de funciones: `docs/testing/V1_UMAMI_FEATURES.md`.
+Configuración final del sitio, Goals, Board, Dashboard y preferencias (D4 y D5): `docs/runbooks/UMAMI.md`; investigación de funciones: `docs/testing/V1_UMAMI_FEATURES.md`.
 
 ## Imágenes fijadas
 
@@ -454,3 +454,13 @@ Regresión de la Fase D (pila ON). Ejecución original: 2026-12-10 **19:51–19:
 Totales en la base desechable al cerrar D3 (19:53 UTC): 182 filas en `website_event`. Son 132 pageviews (`/`: 44, `/en`: 88) y 50 eventos (`cv-download` 17, `email-click` 10, `github-click` 13, `linkedin-click` 10). `event_data` = 0. Sesiones: 6 `chrome` (ejecuciones automáticas) y 1 `edge-chromium` (Luciano + sondas de Edge de D3, misma sesión por hash).
 
 Tras la ronda de correcciones 1 (20:18 UTC, incluye ejecuciones de D4 y las repeticiones de esta ronda): 350 filas. Son 244 pageviews (`/`: 85, `/en`: 159) y 106 eventos (`cv-download` 31, `email-click` 28, `github-click` 27, `linkedin-click` 20). `event_data` = 0. Sesiones: 17 `chrome` y 1 `edge-chromium` (12 pageviews + 1 evento).
+
+## Fase D5 (2026-12-10): configuración final y verificación
+
+Pila sin cambios (sin `down -v`). Configuración final por API y UI (scratch ignorado `.superpowers/umami-local/`), descrita en `docs/runbooks/UMAMI.md`: Goals con nombres en español, Board `Portfolio Overview` detallado (12 componentes), Dashboard personal (metrics bar, gráfico, 4 Goals, Realtime) y preferencias (`es-ES`, 24 h, Buenos Aires, 30 días).
+
+Preferencias: se guardan en `localStorage` del navegador (`umami.locale`, `umami.timezone`, `umami.timeFormat`, `umami.date-range`), no en el servidor. Se fijaron desde **Settings > Preferences** con Playwright y se verificó que el Dashboard y el Board abren en "Últimos 30 días", en español y con `timezone=America/Argentina/Buenos_Aires` en las peticiones. Zona horaria: `pageviews?unit=hour&timezone=America/Argentina/Buenos_Aires` agrupó 67/11/4/57/105/25 vistas en las horas 10, 11, 12, 16, 17 y 18; PostgreSQL (UTC) las tenía en 13, 14, 15, 19, 20 y 21: UTC−3 correcto. PostgreSQL sigue en UTC.
+
+Goals con tráfico controlado (`pnpm e2e:umami`, 7 en verde, 2 OFF omitidos; variantes OFF 5/5): antes, `cv-download` 10, `email-click` 10, `linkedin-click` 10 y `github-click` 17 sesiones convertidas de 18; después, 11, 11, 11 y 19 de 20. Eventos en PostgreSQL pasaron de 31/28/20/27 a 34/32/22/30: `email-click` ×3 de la sesión del spec no sumó 3 conversiones. El spec `analytics-matrix.spec.ts` comprueba ahora, contra PostgreSQL, que `goals/<id>/stats` devuelve sesiones distintas y no eventos.
+
+Privacidad: tabla `share` con 0 filas, `shareId: null`, `GET /recorder` con `enabled: false`. `/runtime-config.json` mantiene `trackerUrl` y `websiteId`; el script del tracker no cambió. Las dos `Failed to fetch` del navegador del panel no se investigaron (probablemente la comprobación de versión externa, bloqueada por el mapeo de hosts del arnés).
