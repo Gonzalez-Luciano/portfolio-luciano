@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createAnalyticsBootstrap,
   loadRuntimeConfig,
@@ -97,4 +97,110 @@ describe('runtime analytics configuration', () => {
     await expect(bootstrap()).resolves.toBe('off')
     expect(mountTracker).toHaveBeenCalledOnce()
   })
+})
+
+type FakeScript = {
+  tag: string
+  async: boolean
+  defer: boolean
+  src: string
+  attrs: Map<string, string>
+  listeners: Map<string, () => void>
+  removed: boolean
+  setAttribute: (name: string, value: string) => void
+  addEventListener: (type: string, listener: () => void) => void
+  remove: () => void
+}
+
+function stubBrowser(configBody: unknown) {
+  const head: FakeScript[] = []
+  const created: FakeScript[] = []
+  const fakeDocument = {
+    head: {
+      querySelector: (selector: string) =>
+        head.find((script) => selector === `script[data-portfolio-analytics="umami"]` && script.attrs.get('data-portfolio-analytics') === 'umami') ?? null,
+      append: (script: FakeScript) => head.push(script),
+    },
+    createElement: (tag: string): FakeScript => {
+      const script: FakeScript = {
+        tag,
+        async: false,
+        defer: false,
+        src: '',
+        attrs: new Map(),
+        listeners: new Map(),
+        removed: false,
+        setAttribute: (name, value) => void script.attrs.set(name, value),
+        addEventListener: (type, listener) => void script.listeners.set(type, listener),
+        remove: () => {
+          script.removed = true
+          const index = head.indexOf(script)
+          if (index >= 0) head.splice(index, 1)
+        },
+      }
+      created.push(script)
+      return script
+    },
+  }
+  vi.stubGlobal('document', fakeDocument)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => configBody }))
+  return { head, created }
+}
+
+async function freshBootstrap() {
+  vi.resetModules()
+  return (await import('@/lib/analytics')).bootstrapAnalytics
+}
+
+describe('tracker script mounting', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('injects one tracker script with exactly the contract attributes and runs once', async () => {
+    const { head, created } = stubBrowser(validConfig)
+    const bootstrap = await freshBootstrap()
+
+    const first = bootstrap()
+    const second = bootstrap()
+    expect(second).toBe(first)
+    await vi.waitFor(() => expect(created).toHaveLength(1))
+    created[0]?.listeners.get('load')?.()
+    await expect(first).resolves.toBe('enabled')
+    await expect(bootstrap()).resolves.toBe('enabled')
+
+    expect(head).toHaveLength(1)
+    const script = head[0]!
+    expect(script.src).toBe(validConfig.umami.trackerUrl)
+    expect(script.async).toBe(true)
+    expect(script.defer).toBe(true)
+    expect(Object.fromEntries(script.attrs)).toEqual({
+      'data-portfolio-analytics': 'umami',
+      ...trackerAttributes(validConfig.umami),
+    })
+    expect([...script.attrs.keys()].some((name) => name.startsWith('data-umami-event'))).toBe(false)
+  })
+
+  it('goes off and removes the script when the tracker fails to load', async () => {
+    const { head, created } = stubBrowser(validConfig)
+    const bootstrap = await freshBootstrap()
+
+    const status = bootstrap()
+    await vi.waitFor(() => expect(created).toHaveLength(1))
+    created[0]?.listeners.get('error')?.()
+
+    await expect(status).resolves.toBe('off')
+    expect(created[0]?.removed).toBe(true)
+    expect(head).toHaveLength(0)
+  })
+
+  it.each([{}, { umami: { trackerUrl: 'javascript:alert(1)', websiteId: validConfig.umami.websiteId } }])(
+    'adds no analytics script when analytics is off %#',
+    async (body) => {
+      const { head, created } = stubBrowser(body)
+      const bootstrap = await freshBootstrap()
+
+      await expect(bootstrap()).resolves.toBe('off')
+      expect(created).toHaveLength(0)
+      expect(head).toHaveLength(0)
+    },
+  )
 })
