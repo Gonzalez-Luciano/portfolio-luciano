@@ -456,9 +456,18 @@ for (const { locale, path } of LOCALES) {
       test.use({ reducedMotion: 'no-preference' })
 
       test('the WebCodecs frame bank is disabled: no VideoDecoder and a single MP4 request (A-1)', async ({ page }) => {
-        const mp4Requests: string[] = []
-        page.on('request', (request) => {
-          if (new URL(request.url()).pathname.endsWith('.mp4')) mp4Requests.push(request.url())
+        // Engine-agnostic: WebKit emits no Playwright 'request' event for the <video> media fetch, so count
+        // script-initiated fetch() calls of the MP4 (the old bank path) with an init-script spy instead.
+        await page.addInitScript(() => {
+          const nativeFetch = window.fetch.bind(window)
+          Reflect.set(window, '__mp4Fetches', 0)
+          window.fetch = (input, init) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+            if (new URL(url, location.href).pathname.endsWith('.mp4')) {
+              Reflect.set(window, '__mp4Fetches', (Reflect.get(window, '__mp4Fetches') as number) + 1)
+            }
+            return nativeFetch(input, init)
+          }
         })
         await mockApi(page, 'full')
         await spyOnVideoDecoder(page)
@@ -468,8 +477,12 @@ for (const { locale, path } of LOCALES) {
 
         expect(await videoDecoders(page)).toBe(0)
         await expect(page.locator('canvas').first()).toHaveCSS('opacity', '0')
-        // Only the <video> element fetches the MP4; the old bank path re-fetched it a second time.
-        expect(mp4Requests).toHaveLength(1)
+        // Only the <video> element loads the MP4; the old bank path re-fetched it a second time via fetch().
+        expect(await page.evaluate(() => Reflect.get(window, '__mp4Fetches') as number)).toBe(0)
+        const mp4Entries = await page.evaluate(
+          () => performance.getEntriesByType('resource').filter((entry) => new URL(entry.name).pathname.endsWith('.mp4')).length,
+        )
+        expect(mp4Entries).toBeLessThanOrEqual(1)
       })
     })
 
