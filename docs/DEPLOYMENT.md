@@ -147,6 +147,16 @@ El contenido público (`PublicContentCache`) requiere que el almacén de caché 
 
 Tanto Laravel `FileStore` como `DatabaseStore` implementan `LockProvider`; ninguno requiere Redis. Un handoff de producción puede conservar `file` (un solo contenedor API con filesystem de caché compartido) o usar `database` (ya migrada); no debe seleccionarse un almacén sin soporte de lock (por ejemplo, un backend que no implemente `LockProvider`). Esto no es una decisión de operaciones externas: es un requisito de la propia aplicación que cualquier configuración de despliegue debe respetar.
 
+### Almacén del limitador de peticiones
+
+Los limitadores `public-api` (300/min por IP) y `cv-download` (30/min por IP) guardan sus contadores en el almacén `limiter` (`CACHE_LIMITER_STORE=limiter`, fijado en `compose.production.yaml`; no es un ajuste de operaciones). Usa la misma tabla `cache` de MySQL que `database`, pero a través de `App\Support\DeadlockRetryingDatabaseStore`, que reemite una sentencia que InnoDB abortó por deadlock (1213) o por espera de lock agotada: hasta 5 intentos con una espera corta aleatoria, y nunca dentro de una transacción externa.
+
+Motivo (hallazgo D-1 de la Fase D de v1.0.0): las 6 llamadas paralelas a `/api/v1` de una carga de página comparten la clave del limitador de esa IP. Cuando la fila del contador ya expiró, cada petición la lee como vencida, la borra y ejecuta `insert ignore into cache` sobre la misma clave primaria; los gap locks del chequeo de duplicados y los insert-intention locks se bloquean mutuamente, MySQL aborta una de las sentencias y la petición respondía HTTP 500. Con el almacén `database` sin reintento, `infra/validation/limiter-burst.sh` (20 rondas de 12 llamadas paralelas desde una IP, con los contadores envejecidos) da 66/240 respuestas 500; con `limiter`, 0/240.
+
+Se descartaron `file`, porque su `increment` es una lectura-modificación-escritura sin lock y pierde golpes concurrentes (38 de 251 contados en `RateLimiterStoreConcurrencyTest`), lo que debilitaría el límite; `array`, porque no se comparte entre procesos de Apache; y Redis u otro servicio, porque no hace falta. Sin `CACHE_LIMITER_STORE` el limitador usa el almacén por defecto (desarrollo: `file`; pruebas: `array`).
+
+Comprobación en una pila desechable: `bash infra/validation/limiter-burst.sh <proyecto portfolio-v1-*> [rondas] [paralelas]`. El smoke incluye además una ráfaga paralela de 12 llamadas desde un mismo cliente que no debe devolver ningún 5xx ni 429; es una comprobación de contrato y por sí sola no reproduce la carrera de expiración.
+
 ### Nota de compatibilidad de lock atómico
 
 El lock de reconstrucción (`public-content-rebuild:v1:{locale}:{endpoint}`) y el lock de mutación administrativa comparten el mismo almacén de caché configurado. Si el almacén de producción cambia de `file`/`database` a otro backend, ese backend debe seguir implementando `LockProvider` con semántica de adquisición atómica real (no una emulación de "mejor esfuerzo"); de lo contrario la garantía documentada en `docs/api/PUBLIC_API_V1.md` (una petición pública nunca ve una reconstrucción parcial ni contenido obsoleto tras una reducción de visibilidad) deja de sostenerse.
@@ -371,6 +381,7 @@ El runtime productivo existe, es portable y fue verificado localmente. Los archi
 | Imagen gateway interno | `infra/docker/gateway/Dockerfile` |
 | Rutas del gateway productivo | `infra/caddy/Caddyfile.production` |
 | Smoke reproducible | `infra/validation/smoke-production.sh` |
+| Concurrencia del limitador (pila desechable) | `infra/validation/limiter-burst.sh` |
 
 ### Topología del runtime
 

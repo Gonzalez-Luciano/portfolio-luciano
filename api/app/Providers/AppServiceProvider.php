@@ -19,7 +19,11 @@ use App\Models\SiteConfiguration;
 use App\Models\Technology;
 use App\Models\WorkCase;
 use App\Models\WorkPrinciple;
+use App\Support\DeadlockRetryingDatabaseStore;
+use Illuminate\Cache\CacheManager;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -32,6 +36,29 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(EditorialMutationContext::class);
+
+        // Registered before any provider boots: the rate limiter resolves its cache store
+        // (config cache.limiter) as soon as a named limiter is defined.
+        $this->app->booting(static function (Application $app): void {
+            $app->make('cache')->extend('database-deadlock-retry', function (Application $app, array $config): Repository {
+                /** @var CacheManager $this */
+                $connection = $app->make('db')->connection($config['connection'] ?? null);
+                $store = new DeadlockRetryingDatabaseStore(
+                    $connection,
+                    $config['table'],
+                    $this->getPrefix($config),
+                    $config['lock_table'] ?? 'cache_locks',
+                    $config['lock_lottery'] ?? [2, 100],
+                    $config['lock_timeout'] ?? 86400,
+                    $this->getSerializableClasses($config),
+                );
+
+                return $this->repository(
+                    $store->setLockConnection($app->make('db')->connection($config['lock_connection'] ?? $config['connection'] ?? null)),
+                    $config,
+                );
+            });
+        });
     }
 
     /**

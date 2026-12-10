@@ -81,6 +81,10 @@ services:
       # Both database and file implement LockProvider, which PublicContentCache
       # requires; see docs/DEPLOYMENT.md. Do not select a store without it.
       CACHE_STORE: database
+      # The rate limiter keeps its per-IP counters in the same `cache` table but
+      # through the store that re-issues InnoDB deadlocks: the parallel calls of
+      # one page load race on one counter row. Not an operator setting.
+      CACHE_LIMITER_STORE: limiter
       QUEUE_CONNECTION: sync
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
     volumes:

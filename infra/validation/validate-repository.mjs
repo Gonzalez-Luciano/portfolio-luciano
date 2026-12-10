@@ -277,6 +277,14 @@ const mysqlImage = production.match(/^ {4}image: (mysql:[^\s]+)$/m)?.[1];
 assert.ok(mysqlImage, 'Production MySQL must declare an official image');
 assert.match(mysqlImage, /^mysql:\d+\.\d+\.\d+$/, 'Production MySQL must be pinned to a patch version');
 
+// The rate limiter must use the deadlock-retrying database store: on the plain
+// database store the parallel calls of one page load deadlocked into HTTP 500.
+assert.match(
+  production,
+  /^ {6}CACHE_LIMITER_STORE: limiter$/m,
+  'compose.production.yaml must pin CACHE_LIMITER_STORE to the deadlock-retrying limiter store',
+);
+
 // Debug output must never be enabled for a production container.
 assert.match(production, /^ {6}APP_DEBUG: "false"$/m, 'APP_DEBUG must be false in production');
 assert.doesNotMatch(production, /^ {6}APP_ENV: (?!production$)/m, 'APP_ENV must be production');

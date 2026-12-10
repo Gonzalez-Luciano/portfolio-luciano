@@ -82,3 +82,9 @@ Todos se corrigieron antes de cerrar su tarea (los commits están en `git log`).
 | C9 | Brechas de pruebas de backend (CORS, rate limit por IP, borradores por endpoint, migraciones desde cero) | Media | `b74a6fc` |
 
 No se encontraron defectos de aplicación nuevos durante la regresión final de C11 (ver `docs/testing/V1_PHASE_C.md`).
+
+## 5. Defectos hallados en la Fase D
+
+| ID | Severidad | Estado | Descripción | Evidencia | Corrección |
+| --- | --- | --- | --- | --- | --- |
+| D-1 | Alta | Corregido (commit `fix(api): stop rate-limiter cache contention from failing concurrent requests`) | Al volver a cargar la página desde una misma IP después de más de un minuto, algunas de las 6 llamadas paralelas a `/api/v1` respondían HTTP 500: el contador del limitador (`CACHE_STORE=database`) había expirado y los `insert ignore into cache` concurrentes sobre la misma clave entraban en deadlock en InnoDB (1213). Un visitante real podía ver una sección fallida. La Fase C no lo veía porque cada prueba usaba otra IP. | D2: 20 deadlocks en unas 15 cargas desde una IP. Reproducido en una pila desechable con los contadores envejecidos: 66/240 (12 paralelas) y 79/300 (30 paralelas) respuestas 500. `RateLimiterStoreConcurrencyTest` falla con el almacén `database` sin reintento. | Almacén `limiter` (`App\Support\DeadlockRetryingDatabaseStore`: misma tabla, reemite los deadlocks), fijado con `CACHE_LIMITER_STORE=limiter` en `compose.production.yaml`. Después: 0/240, 0/300 y 0/300 con los contadores envejecidos, 0/600 en 100 cargas con expiración natural y 0 errores en el log. Se añadieron `infra/validation/limiter-burst.sh` y una comprobación de ráfaga paralela en el smoke (165 -> 166). |

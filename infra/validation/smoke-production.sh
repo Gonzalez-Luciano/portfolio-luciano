@@ -214,6 +214,30 @@ laravel_reached() {
     fi
 }
 
+# parallel_api <name> <path...>
+# Fires every path at once from this one client, the way a page load does, and
+# requires each to answer 200 or 404 (404 = nothing published yet); a 5xx or a
+# 429 fails. The rate limiter's counter row for this client is shared by all of
+# them. The deterministic reproduction of the limiter deadlock (counter rows
+# aged past expiry, many rounds) is infra/validation/limiter-burst.sh.
+parallel_api() {
+    local name="$1" path codes code bad=""
+    shift
+    local args=()
+    for path in "$@"; do args+=(-o /dev/null "${BASE}${path}"); done
+    codes="$(curl -s -Z --parallel-immediate --parallel-max "$#" -w '%{http_code}\n' "${args[@]}" | tr -d '\r')"
+    for code in $codes; do
+        case "$code" in 200|404) ;; *) bad="${bad} ${code}" ;; esac
+    done
+    if [ -z "$bad" ] && [ "$(printf '%s\n' "$codes" | grep -c .)" = "$#" ]; then
+        green "PASS  ${name} ($# parallel requests, no 5xx/429)"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (unexpected statuses:${bad:- missing responses})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
 # livewire_runtime: discovers the content-addressed Livewire prefix from the
 # real login page instead of copying a hash, then checks the runtime script and
 # the technical endpoints behind it.
@@ -319,6 +343,11 @@ body    "api error envelope"        /api/v1/es/nope           '"code":"not_found
 status  "api unsupported locale"    /api/v1/fr/profile        404
 status  "api unknown resource"      /api/v1/es/nope           404
 status  "laravel health"            /up                       200
+parallel_api "parallel page-load burst (one client)" \
+    /api/v1/es/profile /api/v1/es/site /api/v1/es/experiences \
+    /api/v1/es/work-cases /api/v1/es/projects /api/v1/es/technologies \
+    /api/v1/en/profile /api/v1/en/site /api/v1/en/experiences \
+    /api/v1/en/work-cases /api/v1/en/projects /api/v1/en/technologies
 
 echo "-- managed media and CV downloads --"
 # These follow publication state: 200 once an administrator has published the
