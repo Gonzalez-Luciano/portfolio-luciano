@@ -390,7 +390,7 @@ Decisiones cerradas al implementar la fase:
 - **Almacén de caché productivo:** `database`, que implementa `LockProvider` y ya tiene su migración. `file` sigue siendo válido; un backend sin `LockProvider` no.
 - **`Host`, protocolo reenviado y trusted proxies:** Laravel confía únicamente en rangos privados (`TRUSTED_PROXIES`, default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`); un valor con comodín se descarta. El API no publica puerto y solo es alcanzable a través del gateway, así que un cliente público nunca puede presentar una de esas direcciones. Se confían `X-Forwarded-For` y `X-Forwarded-Proto`; **`X-Forwarded-Host` NO se confía**, porque Caddy ya reenvía el `Host` original y confiar en la variante reenviada permitiría envenenar las URLs generadas. Verificado en local: con `X-Forwarded-Proto: https` sobre el `Host` real, Filament emite `https://lucianogonzalez.dev/...`; sin esta configuración emitía `http://`, lo que habría roto el panel detrás de TLS. Cubierto por `api/tests/Feature/TrustedProxyTest.php`.
 
-  > **Nota para operaciones — IP del cliente y rate limiting.** Symfony recorre `X-Forwarded-For` de derecha a izquierda y se detiene en el primer salto no confiable. Cloudflare es una red pública, así que si el Caddy global no la trata explícitamente, el `request->ip()` que ven los rate limiters (`public-api` 60/min y `cv-download` 30/min, en `api/app/Providers/AppServiceProvider.php`) será **la IP del edge de Cloudflare, no la del visitante**, y todos los visitantes de un mismo PoP compartirán cupo. Para obtener la IP real, el Caddy global debe declarar Cloudflare en sus propios `trusted_proxies` y reenviar `header_up X-Forwarded-For {http.request.client_ip}`. Esto pertenece a operaciones; el repositorio no lo configura. No es una vulnerabilidad: la dirección sigue sin ser falsificable, solo es menos granular.
+  > **Nota para operaciones — IP del cliente y rate limiting.** Symfony recorre `X-Forwarded-For` de derecha a izquierda y se detiene en el primer salto no confiable. Cloudflare es una red pública, así que si el Caddy global no la trata explícitamente, el `request->ip()` que ven los rate limiters (`public-api` 300/min y `cv-download` 30/min, en `api/app/Providers/AppServiceProvider.php`) será **la IP del edge de Cloudflare, no la del visitante**, y todos los visitantes de un mismo PoP compartirán cupo. Para obtener la IP real, el Caddy global debe declarar Cloudflare en sus propios `trusted_proxies` y reenviar `header_up X-Forwarded-For {http.request.client_ip}`. Esto pertenece a operaciones; el repositorio no lo configura. No es una vulnerabilidad: la dirección sigue sin ser falsificable, solo es menos granular.
 - **Nombres GHCR:** `ghcr.io/gonzalez-luciano/portfolio-web`, `portfolio-api` y `portfolio-gateway`. MySQL usa la imagen oficial `mysql:8.4.13`, deliberadamente fijada a patch; no se construye una imagen propia de MySQL.
 - **Rutas no cacheadas:** no se ejecuta `route:cache`. `routes/web.php` y `routes/api.php` registran acciones closure, que Laravel no puede serializar. Sí se cachean configuración y vistas, en el arranque del contenedor, cuando las variables de entorno ya están presentes.
 
@@ -817,6 +817,26 @@ DEPLOYMENT AL VPS: NO EJECUTADO
 ```
 
 Después: **STOP**.
+
+## Checklist de lanzamiento obligatoria: IP real del cliente
+
+Esta verificación es **obligatoria y bloqueante**: debe pasar antes del go-live. La ejecuta operaciones desde su contexto; el repositorio no accede al VPS.
+
+Contexto: `public-api` limita a **300 peticiones/min por IP** y `cv-download` a **30/min por IP** (`api/app/Providers/AppServiceProvider.php`), usando `$request->ip()`. Si Laravel ve la IP del edge de Cloudflare o la del gateway, visitantes distintos comparten un mismo cupo y el 429 (`rate_limited`) aparece antes de lo previsto.
+
+Cómo se configuran los trusted proxies (ya implementado, no inventar otro mecanismo):
+
+- `api/bootstrap/app.php` llama a `trustProxies()` con `TRUSTED_PROXIES` (default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`, también en `compose.production.yaml` y `.env.production.example`), confía `X-Forwarded-For` y `X-Forwarded-Proto` y descarta cualquier valor con comodín.
+- La cadena Cloudflare -> Caddy global -> gateway del portfolio -> API debe entregar la IP del visitante como primer salto no confiable. Para ello el Caddy global (de operaciones) debe declarar los rangos de Cloudflare en sus `trusted_proxies` y reenviar `X-Forwarded-For` con la IP real del cliente; el gateway del portfolio debe conservarla hacia el API.
+
+Verificación previa al go-live (checklist):
+
+- [ ] Desde dos clientes con IP pública distinta (por ejemplo, una conexión de red fija y una de datos móviles), hacer una petición a `https://lucianogonzalez.dev/api/v1` y confirmar, con un diagnóstico temporal de operaciones (p. ej. un log del Caddy global con la IP de cliente y la cabecera `X-Forwarded-For` recibida por el gateway), que cada cliente llega con **su propia IP** y no con la de Cloudflare ni la del gateway.
+- [ ] Confirmar que los dos clientes **no comparten contador**: la cabecera `X-RateLimit-Remaining` de uno no disminuye por las peticiones del otro.
+- [ ] Confirmar que una cabecera `X-Forwarded-For` falsificada por el cliente no cambia la IP vista por Laravel.
+- [ ] Si alguna comprobación falla, **no lanzar**: ajustar los `trusted_proxies` del Caddy global (operaciones) y repetir.
+
+Cobertura automatizada en el repositorio (aislamiento por IP, 429 en la petición 301 y el envelope `rate_limited`): `ApiVersionTest`, `PublicApiRateLimitKeyingTest`, `TrustedProxyTest`.
 
 ## Deployment posterior (fuera del repositorio)
 

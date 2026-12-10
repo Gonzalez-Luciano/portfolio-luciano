@@ -47,7 +47,7 @@ class AppServiceProvider extends ServiceProvider
             $model::observe(EditorialMutationGuard::class);
         }
 
-        RateLimiter::for('public-api', static fn (Request $request): Limit => Limit::perMinute(60)
+        RateLimiter::for('public-api', static fn (Request $request): Limit => Limit::perMinute(300)
             ->by($request->ip())
             ->response(static fn (Request $request, array $headers): ApiErrorResponse => ApiErrorResponse::make(
                 code: 'rate_limited',

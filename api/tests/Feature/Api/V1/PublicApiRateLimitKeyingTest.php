@@ -17,7 +17,7 @@ final class PublicApiRateLimitKeyingTest extends TestCase
 
     public function test_public_api_counters_are_independent_per_ip_and_the_429_carries_retry_after(): void
     {
-        for ($request = 0; $request < 60; $request++) {
+        for ($request = 0; $request < 300; $request++) {
             $this->withServerVariables(['REMOTE_ADDR' => self::IP_A])->getJson('/api/v1')->assertOk();
         }
 

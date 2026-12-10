@@ -65,7 +65,7 @@ final class ApiVersionTest extends TestCase
 
     public function test_public_api_limiter_returns_the_rate_limited_error_contract(): void
     {
-        for ($request = 0; $request < 60; $request++) {
+        for ($request = 0; $request < 300; $request++) {
             $this->getJson('/api/v1')->assertOk();
         }
 
