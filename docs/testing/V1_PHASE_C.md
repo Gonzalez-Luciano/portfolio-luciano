@@ -83,3 +83,66 @@ No se rellenó ninguna celda de resultado.
 ## 5. Estado del hito
 
 Gate de la Fase C: pendiente de la revisión independiente y de la verificación manual de Luciano. Nada se subió a GitHub: el CI está definido pero no ejecutado.
+
+## 6. Ola de correcciones (2026-12-10)
+
+Tras la regresión de C11 y la revisión independiente se aplicó una ola de correcciones (F1-F5). Esta sección registra qué decidió Luciano, qué commits la implementan y qué se volvió a medir.
+
+### 6.1 Decisiones de Luciano
+
+| Hallazgo | Decisión | Estado |
+| --- | --- | --- |
+| P-2 | Límite de la API pública a 300 peticiones/min por IP. La verificación de IP real tras Cloudflare sigue como requisito de lanzamiento para operaciones | Corregido |
+| A-1 | Banco de frames WebCodecs desactivado en v1.0.0; la implementación correcta se difiere a v1.0.1. La escena usa siempre `video.currentTime` | Corregido por desactivación |
+| A-2 | El bucle `requestAnimationFrame` de `useVideoScrub` se detiene cuando no hace falta | Corregido |
+| P-1 | `/runtime-config.json` responde `200` con `{}` (y `no-store`) con la analítica apagada | Corregido |
+| Larastan | Se acepta el nivel 1 | Aceptado |
+| Firefox/WebKit fuera del CI | Se acepta | Aceptado |
+| F-1 | Legibilidad del beat 3 en teléfono: **PENDIENTE** de la verificación en su propio teléfono. No está aceptado ni diferido | Pendiente |
+
+### 6.2 Commits
+
+- P-2: `6961f71` (código) y `4d75cbd` (correcciones de la revisión de F1).
+- A-1: `ab18992` (banco de frames desactivado y medios de scroll con caché) y `3d49880` (correcciones de la revisión de F2).
+- A-2: `01d7e12`.
+- P-1: `79a747d` y `b809be8` (correcciones de la revisión de F4).
+- Prueba A-1 independiente del motor: `1cf74c1`.
+- CI: `b3c7c2c` (runners fijados a `ubuntu-24.04` para que resuelvan las dependencias de Playwright).
+
+Cada tarea F1-F4 pasó por una revisión independiente; los commits de "docs: address ... review" recogen sus correcciones.
+
+### 6.3 Regresión F5 (HEAD `b809be8`)
+
+| Comprobación | Resultado |
+| --- | --- |
+| Web: lint, typecheck, build, `verify:build -- --require-social` | PASS |
+| Vitest | PASS: 28 archivos, 150 pruebas |
+| Playwright `states` + `a11y` + `motion`: chromium | 121 OK, 8 omitidas, 0 fallos |
+| firefox | 118 OK, 11 omitidas, 0 fallos |
+| mobile-chromium | 125 OK, 4 omitidas, 0 fallos |
+| webkit | 115 OK, 11 omitidas, 3 fallos (ver abajo) |
+| mobile-webkit | 122 OK, 5 omitidas, 2 fallos (ver abajo) |
+| Validador del repositorio, entrypoint web (30/0), Compose, Caddy x3, actionlint | PASS |
+| gitleaks (307 commits), `pnpm audit`, `composer audit` | PASS, sin hallazgos |
+| Backend: Pint (265 archivos), Larastan nivel 1 | PASS |
+| `php artisan test` | PASS: 742 pruebas, 4948 aserciones |
+| Humo de producción (pila desechable `portfolio-v1-smoke`, 28301) | PASS: 165 pasadas, 0 fallos |
+| `e2e-runtime.sh` | PASS: 108 pruebas, 0 fallos |
+
+Fallos de WebKit, dichos con honestidad:
+
+- La prueba nueva de A-1 (`states.spec.ts:458`, "WebCodecs frame bank is disabled ... single MP4 request") falló de forma determinista en `webkit` y `mobile-webkit` (2 por proyecto, ES y EN): WebKit de Playwright en Windows no emite el evento `request` para los medios. Se corrigió en `1cf74c1` contando las cargas MP4 de forma independiente del motor. La repetición de `states` A-1 en los cinco proyectos dio 10/10 OK.
+- Un fallo adicional, solo en `webkit`, por carga de la máquina: `motion.spec.ts:542` (rueda del ratón, timeout de 30 s) mientras corría la suite del backend; pasa de forma aislada.
+- **No se repitió la corrida completa de los cinco proyectos tras `1cf74c1`**; solo se volvió a ejecutar esa prueba. Las cifras de webkit y mobile-webkit de la tabla son las de F5, con esos fallos incluidos.
+
+### 6.4 CI en GitHub
+
+Ejecución `48544754978` sobre `b809be8`: verde, 6/6 trabajos.
+
+### 6.5 Cifras actualizadas
+
+Sin `test.fixme` (0); humo 165 (antes 161; 163 antes de P-1); E2E de runtime 108 (antes 104); Vitest 150 (antes 132); la carga de página hace 6 peticiones a la API (antes se estimaban ~7). Las tablas de las secciones 2 en adelante conservan las cifras de C11 como histórico.
+
+### 6.6 Estado
+
+El gate de la Fase C sigue pendiente de la verificación manual de Luciano, en particular F-1 en su teléfono.
