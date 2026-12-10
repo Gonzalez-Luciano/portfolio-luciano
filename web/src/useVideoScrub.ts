@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type MP4BoxModule from 'mp4box'
 import type { MP4ArrayBuffer, MP4File, MP4Sample, MP4VideoTrack } from 'mp4box'
+import { createFrameLoop } from '@/lib/frame-loop'
 import { blendFrames, clampProgress, stepTowards } from '@/lib/scrub-math'
 
 const LERP_TAU = 8
@@ -189,7 +190,6 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
     let span = 0
     let lastDrawn = -1
     let lastTime = performance.now()
-    let rafId = 0
     let watchdogId: number | undefined
     let disposed = false
     // The canvas draw/warmLRU work only needs to run while the 500vh track is actually on
@@ -204,6 +204,11 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
 
     const onMetadata = () => {
       if (Number.isFinite(video.duration) && video.duration > 0) dur = video.duration
+      loop.wake()
+    }
+    const onResize = () => {
+      measure()
+      loop.wake()
     }
 
     const request = (index: number) => {
@@ -240,18 +245,19 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
       }
     }
 
-    const draw = () => {
+    /** Returns true when nothing is left to draw for the current position (the frame is final). */
+    const draw = (): boolean => {
       const blend = blendFrames(bank, current)
-      if (!blend || !ctx) return
+      if (!blend || !ctx) return true
       warmLRU(blend.index)
 
       // 5 % weight steps: smooth to the eye without redrawing on every tick.
       const weight = Math.round(blend.weight * 20) / 20
       const key = blend.index + weight
-      if (key === lastDrawn) return
+      if (key === lastDrawn) return true
 
       const base = lru.get(blend.index)
-      if (!base) return
+      if (!base) return false
       if (canvas.width !== base.width || canvas.height !== base.height) {
         canvas.width = base.width
         canvas.height = base.height
@@ -266,13 +272,14 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
         ctx.globalAlpha = 1
       }
       // Without the neighbour bitmap yet, draw the base now and blend on a later tick.
-      if (weight > 0 && !overlay) return
+      if (weight > 0 && !overlay) return false
 
       lastDrawn = key
       if (!painted) {
         painted = true
         setCanvasLive(true)
       }
+      return true
     }
 
     const revert = () => {
@@ -287,7 +294,10 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
       for (const bitmap of lru.values()) bitmap?.close()
       lru.clear()
       bank = []
-      if (!disposed) setCanvasLive(false)
+      if (!disposed) {
+        setCanvasLive(false)
+        loop.wake()
+      }
     }
 
     const startBank = async () => {
@@ -318,12 +328,20 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
         bank = frames
         building = false
         ready = true
+        loop.wake()
       } catch {
         if (!disposed) revert()
       }
     }
 
-    const tick = (now: number) => {
+    /**
+     * One frame of the scrub. Returns whether more frames are needed: the loop only keeps running while the
+     * eased position has not reached the target (or a bank draw is incomplete). Everything else wakes it (see
+     * `wake` listeners below), so a settled, off-screen or hidden scene schedules no requestAnimationFrame at all.
+     */
+    const step = (now: number, resumed: boolean): boolean => {
+      // After an idle period `lastTime` is stale: treat the first frame as one 60 Hz frame, like the old loop did.
+      if (resumed) lastTime = now - 1000 / 60
       const dt = Math.min(0.1, (now - lastTime) / 1000)
       lastTime = now
 
@@ -333,20 +351,40 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
       // whole tree 60 times a second.
       setScrollProgress(Math.round(p * 1000) / 1000)
 
-      if (dur > 0) {
-        target = toVideoProgress(p) * dur
-        if (reducedMotion.matches) current = target
-        else current = stepTowards(current, target, dt, LERP_TAU, SNAP)
+      // No metadata yet: `loadedmetadata` wakes the loop.
+      if (dur <= 0) return false
 
-        if (onScreen) {
-          if (ready) draw()
-          else if (!video.seeking && Math.abs(video.currentTime - current) > 0.01) {
-            video.currentTime = current
-          }
-        }
+      target = toVideoProgress(p) * dur
+      // Off-screen the sticky scene is not visible: jump straight to the target (no eased frames, no seeks) and
+      // idle until the track is intersecting again.
+      if (!onScreen) {
+        current = target
+        return false
       }
 
-      rafId = requestAnimationFrame(tick)
+      if (reducedMotion.matches) current = target
+      else current = stepTowards(current, target, dt, LERP_TAU, SNAP)
+
+      let more = current !== target
+      if (ready) {
+        if (!draw()) more = true
+      } else if (!video.seeking && Math.abs(video.currentTime - current) > 0.01) {
+        video.currentTime = current
+      }
+      // While `video.seeking` and converged, `seeked` wakes the loop to re-check the final time.
+      return more
+    }
+
+    const loop = createFrameLoop({
+      request: (callback) => requestAnimationFrame(callback),
+      cancel: (id) => cancelAnimationFrame(id),
+      canRun: () => !document.hidden,
+      step,
+    })
+    const wake = () => loop.wake()
+    const onVisibility = () => {
+      if (document.hidden) loop.stop()
+      else loop.wake()
     }
 
     const onLoad = () => {
@@ -359,6 +397,7 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
         : new IntersectionObserver(
             (entries) => {
               onScreen = entries[entries.length - 1].isIntersecting
+              loop.wake()
             },
             // The 500vh track is taller than the viewport, so it stays "intersecting" for the
             // whole time any part of the sticky scene could be visible.
@@ -369,21 +408,27 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
     measure()
     onMetadata()
     video.addEventListener('loadedmetadata', onMetadata)
-    window.addEventListener('resize', measure)
-    window.addEventListener('orientationchange', measure)
+    video.addEventListener('seeked', wake)
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+    window.addEventListener('scroll', wake, { passive: true })
+    document.addEventListener('visibilitychange', onVisibility)
     if (document.readyState === 'complete') onLoad()
     else window.addEventListener('load', onLoad, { once: true })
-    rafId = requestAnimationFrame(tick)
+    loop.wake()
 
     return () => {
       disposed = true
-      cancelAnimationFrame(rafId)
+      loop.dispose()
       window.clearTimeout(watchdogId)
       abort.abort()
       intersectionObserver?.disconnect()
       video.removeEventListener('loadedmetadata', onMetadata)
-      window.removeEventListener('resize', measure)
-      window.removeEventListener('orientationchange', measure)
+      video.removeEventListener('seeked', wake)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+      window.removeEventListener('scroll', wake)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('load', onLoad)
       for (const bitmap of lru.values()) bitmap?.close()
       lru.clear()

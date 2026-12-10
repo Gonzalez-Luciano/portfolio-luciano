@@ -205,23 +205,54 @@ test.describe('reduced motion', () => {
     await page.waitForTimeout(500)
     const idle = await rafOver(page, 1000)
     record(info, `reduced-motion idle rAF callbacks per second: ${idle}`)
-    // This only catches a catastrophic runaway (many callbacks per frame). It does NOT prove idleness: the hook
-    // keeps one rAF loop alive (~60/s measured). The desired behaviour is tracked in the fixme test below (A-2).
+    // Runaway cap only; the real idle requirement (<= 5/s) is asserted in the A-2 tests below.
     expect(idle).toBeLessThanOrEqual(130)
   })
 })
 
-test.describe('reduced motion: idle loop (open finding A-2)', () => {
+test.describe('idle loop (A-2: no permanent rAF loop)', () => {
   test.use({ reducedMotion: 'reduce' })
 
   test('no rAF scheduling once the scroll has settled', async ({ page }) => {
-    test.fixme(true, 'A-2: useVideoScrub keeps a permanent requestAnimationFrame loop (~60/s) and ignores visibilitychange; pausing it is a design decision pending Luciano')
     await spyOnRaf(page)
     await openScene(page)
     await scrollSceneTo(page, 0.45)
     await expectBeat(page, 1, BEAT_TEXT[1])
     await page.waitForTimeout(500)
     expect(await rafOver(page, 1000)).toBeLessThanOrEqual(5)
+  })
+
+  test('no rAF scheduling once the eased scroll has converged (full motion), and a later scroll wakes the loop', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await spyOnRaf(page)
+    await openScene(page)
+    await scrollSceneTo(page, 0.45)
+    await expectBeat(page, 1, BEAT_TEXT[1])
+    const settled = await settledFrame(page)
+    expect(settled.time).toBeGreaterThan(0.5) // the final settle frame was rendered (video reached the target)
+    await page.waitForTimeout(500)
+    expect(await rafOver(page, 1000)).toBeLessThanOrEqual(5)
+
+    // Wake after settle: a new scroll must move the scene again and then settle again.
+    await scrollSceneTo(page, 0.8)
+    await expectBeat(page, 2, BEAT_TEXT[2])
+    await expect.poll(async () => (await frameState(page)).time, { timeout: 15_000 }).toBeGreaterThan(settled.time + 0.2)
+    await settledFrame(page)
+    await page.waitForTimeout(500)
+    expect(await rafOver(page, 1000)).toBeLessThanOrEqual(5)
+  })
+
+  test('no rAF scheduling while the scene is out of the viewport, and scrolling back renders the top frame', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await spyOnRaf(page)
+    await openScene(page)
+    const initial = await settledFrame(page)
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await page.waitForTimeout(800)
+    expect(await rafOver(page, 1000)).toBeLessThanOrEqual(5)
+    await scrollSceneTo(page, 0)
+    await expectBeat(page, 0, BEAT_TEXT[0])
+    await expectTopFrame(page, initial)
   })
 })
 
@@ -343,16 +374,18 @@ test.describe('background tab', () => {
       Reflect.deleteProperty(document, 'visibilityState')
       document.dispatchEvent(new Event('visibilitychange'))
     })
+    // The loop is on demand: resuming is measured from the scroll that wakes it.
+    const beforeResume = await rafCount(page)
     await scrollSceneTo(page, 0.8)
     await expectBeat(page, 2, BEAT_TEXT[2])
-    const resumed = await rafOver(page, 1000)
+    await page.waitForTimeout(700)
+    const resumed = (await rafCount(page)) - beforeResume
     record(info, `rAF/s visible=${visible} stubbed-hidden=${hidden} resumed=${resumed}`)
     expect(resumed).toBeGreaterThan(0)
-    // The app has no visibilitychange handler: a stubbed state does not stop its loop (recorded, see QA matrix).
+    // The loop stops while hidden: asserted in the next test (A-2).
   })
 
-  test('no rAF scheduling while the document is hidden (stubbed)', async ({ page }) => {
-    test.fixme(true, 'A-2: no visibilitychange handling; rAF keeps running (~60/s) while document.hidden is stubbed true')
+  test('no rAF scheduling while the document is hidden (stubbed), and it resumes once visible', async ({ page }) => {
     await spyOnRaf(page)
     await openScene(page)
     await page.evaluate(() => {
@@ -362,6 +395,20 @@ test.describe('background tab', () => {
     })
     await page.waitForTimeout(300)
     expect(await rafOver(page, 1000)).toBeLessThanOrEqual(5)
+    // Scrolling while hidden must not restart the loop either.
+    await scrollSceneTo(page, 0.45)
+    await page.waitForTimeout(300)
+    expect(await rafOver(page, 500)).toBeLessThanOrEqual(5)
+    await page.evaluate(() => {
+      Reflect.deleteProperty(document, 'hidden')
+      Reflect.deleteProperty(document, 'visibilityState')
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await expectBeat(page, 1, BEAT_TEXT[1])
+    const resumed = await frameState(page)
+    await scrollSceneTo(page, 0.8)
+    await expectBeat(page, 2, BEAT_TEXT[2])
+    await expect.poll(async () => (await frameState(page)).time, { timeout: 15_000 }).toBeGreaterThan(resumed.time + 0.2)
   })
 
   test('real hidden tab (second page brought to front): no rAF while hidden, resumes when visible', async ({ page, context, browserName }, info) => {
@@ -382,9 +429,12 @@ test.describe('background tab', () => {
     await page.bringToFront()
     await other.close()
     await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible')
-    const resumed = await rafOver(page, 1000)
+    // The loop is on demand: resuming is measured from the scroll that wakes it.
+    const beforeResume = await rafCount(page)
     await scrollSceneTo(page, 0.8)
     await expectBeat(page, 2, BEAT_TEXT[2])
+    await page.waitForTimeout(700)
+    const resumed = (await rafCount(page)) - beforeResume
     record(info, `real tab switch: state=${JSON.stringify(state)} rAF/s visible=${visible} hidden=${hiddenRaf} resumed=${resumed}`)
     expect(resumed).toBeGreaterThan(0)
     // Only meaningful when the engine really reported the page as hidden.

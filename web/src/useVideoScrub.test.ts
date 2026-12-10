@@ -28,3 +28,21 @@ describe('v1.0.0 frame bank disablement (A-1)', () => {
     expect(fetchCall).toBeGreaterThan(guard)
   })
 })
+
+describe('on-demand frame loop (A-2)', () => {
+  const source = readFileSync(new URL('./useVideoScrub.ts', import.meta.url), 'utf8')
+
+  it('does not keep a permanent requestAnimationFrame loop inside the hook', () => {
+    expect(source).not.toMatch(/rafId\s*=\s*requestAnimationFrame/)
+    expect(source).toMatch(/createFrameLoop\(/)
+  })
+
+  it('wakes on scroll, resize, seeked, visibility and intersection, and stops while hidden', () => {
+    expect(source).toMatch(/addEventListener\('scroll', wake/)
+    expect(source).toMatch(/addEventListener\('resize', onResize/)
+    expect(source).toMatch(/addEventListener\('seeked', wake/)
+    expect(source).toMatch(/addEventListener\('visibilitychange', onVisibility/)
+    expect(source).toMatch(/canRun: \(\) => !document\.hidden/)
+    expect(source).toMatch(/loop\.dispose\(\)/)
+  })
+})

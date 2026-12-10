@@ -104,6 +104,8 @@ Reproducida y explicada. No es específica de `/en` ni de escritorio: en las 24 
 
 Suite de movimiento (referencia, `docs/testing/V1_QA_MATRIX.md`): 4x CPU, 30 pasos de rueda, p50 16,7 ms, p95 16,8-33,4 ms, 0-1 long task (máx. 50 ms); 6x, p95 33,4 ms, 0 long tasks.
 
+Tras F3 (A-2, bucle `requestAnimationFrame` bajo demanda): con la escena asentada, fuera del viewport o con `document.hidden` simulado el hook programa 0 callbacks/s en los cinco proyectos (antes ~61/s Chromium, 88-100/s Firefox, 3-6/s WebKit). Durante el scroll el comportamiento es el mismo: 3 corridas de la suite de CPU en Chromium (Windows, local) dieron a 4x p50 16,7 ms, p95 16,7-16,8 ms, 0 long tasks, y a 6x p50 16,7 ms, p95 16,8-33,3 ms, 0 long tasks (una corrida intermedia previa con 1 long task de 63 ms a 6x no se repitió en las tres siguientes).
+
 Medición adicional sobre la runtime real con contenido (fase 2), Chromium 1280x800 con `--enable-precise-memory-info`, `/en`, 60 pasos de rueda (recorrido de 6 647 px, unos 4,9 s), intervalos de `requestAnimationFrame`:
 
 | Throttle CPU | Fotogramas | p50 | p95 | p99 | Máx | > 33 ms | Long tasks (nº / máx) | Heap JS antes a después | Recursos (nº / bytes transferidos) |
