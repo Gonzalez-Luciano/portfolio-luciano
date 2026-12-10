@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process'
 import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
 
 /**
- * Phase D3 analytics matrix (local, disposable Umami; see docs/testing/V1_UMAMI_LOCAL.md). Skipped unless
+ * Phase D3 analytics matrix (local, disposable Umami; contract in docs/runbooks/UMAMI.md, evidence in docs/testing/V1_UMAMI_LOCAL.md). Skipped unless
  * `UMAMI_E2E=1`; never part of the default run or CI.
  *
  * Unlike `analytics-ingestion.spec.ts` (whole-table deltas), every row here is attributed to this run's own Umami
@@ -13,7 +13,7 @@ import { chromium, expect, test, type Browser, type BrowserContext, type Page } 
  *   E2E_SITE_URL          https://lucianogonzalez.dev:8443
  *   UMAMI_WEBSITE_ID      disposable website UUID (never committed)
  *   UMAMI_DB_CMD          psql prefix reading SQL from stdin
- *   UMAMI_ADMIN_PASSWORD  optional; enables the Realtime and Umami API checks (read from the scratch file, never committed)
+ *   UMAMI_ADMIN_PASSWORD  optional; enables the Realtime and Umami API checks (never committed)
  *
  * The browser resolves only the two production hostnames, to 127.0.0.1; everything else is unresolvable. All
  * HTTP goes through the browser (Node-side requests would ignore --host-resolver-rules).
@@ -99,7 +99,7 @@ async function visitorContext(browser: Browser, salt: number): Promise<BrowserCo
 }
 
 test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable)', () => {
-  test.skip(!ENABLED || OFF_MODE, 'Set UMAMI_E2E=1 with the disposable Umami harness (docs/testing/V1_UMAMI_LOCAL.md).')
+  test.skip(!ENABLED || OFF_MODE, 'Set UMAMI_E2E=1 with a disposable Umami provider (see docs/runbooks/UMAMI.md).')
   test.describe.configure({ mode: 'serial' })
 
   let browser: Browser
@@ -276,7 +276,7 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
   })
 
   test('Umami sees it: API stats for the run window and the default 24 h range, and Realtime updates', async () => {
-    test.skip(ADMIN_PASSWORD === '', 'Set UMAMI_ADMIN_PASSWORD (scratch admin-password.txt) for the dashboard checks.')
+    test.skip(ADMIN_PASSWORD === '', 'Set UMAMI_ADMIN_PASSWORD for the dashboard checks.')
     const dashBrowser = await launch()
     try {
       const dash = await (await dashBrowser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 } })).newPage()

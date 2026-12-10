@@ -3,12 +3,12 @@ import { chromium, expect, test, type BrowserContext, type ConsoleMessage, type 
 
 /**
  * Local Umami ingestion proof (spec 4.9 of the v1.0.0 release-readiness design). Skipped unless
- * `UMAMI_E2E=1`. Needs the disposable harness in `docs/testing/V1_UMAMI_LOCAL.md`:
+ * `UMAMI_E2E=1`. Needs a disposable Umami provider and the portfolio production runtime (contract: `docs/runbooks/UMAMI.md`; evidence: `docs/testing/V1_UMAMI_LOCAL.md`):
  *
  *   E2E_SITE_URL        https://lucianogonzalez.dev:8443   (TLS terminator on loopback)
  *   UMAMI_WEBSITE_ID    the disposable website UUID (never committed)
  *   UMAMI_DB_CMD        a psql prefix reading SQL from stdin, e.g.
- *                       docker compose -p portfolio-v1-umami exec -T db psql -U umami -d umami -At -F "|"
+ *                       <command running psql against the Umami database> -At -F "|"
  *
  * Chromium resolves the two production hostnames to 127.0.0.1 through --host-resolver-rules (no hosts
  * file edits) and every other hostname is made unresolvable, so nothing can reach the real internet.
@@ -48,7 +48,7 @@ function eventDataRows(): number {
 }
 
 test.describe('Umami ingestion (local, disposable)', () => {
-  test.skip(!ENABLED || OFF_MODE, 'Set UMAMI_E2E=1 with the disposable Umami harness (docs/testing/V1_UMAMI_LOCAL.md).')
+  test.skip(!ENABLED || OFF_MODE, 'Set UMAMI_E2E=1 with a disposable Umami provider (see docs/runbooks/UMAMI.md).')
   test.describe.configure({ mode: 'serial' })
 
   let context: BrowserContext

@@ -2,9 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 /**
  * Local Umami ingestion proof (`e2e/analytics-ingestion.spec.ts`). Deliberately NOT part of the default
- * `playwright test` run or of CI: it needs the disposable harness documented in
- * `docs/testing/V1_UMAMI_LOCAL.md` (Umami + PostgreSQL + a local TLS terminator + the portfolio runtime) and
- * `UMAMI_E2E=1`. There is no `webServer`; the stack is external.
+ * `playwright test` run or of CI: it needs a disposable Umami provider (Umami + PostgreSQL + a local TLS terminator, maintained in the private
+ * infrastructure repository), the portfolio production runtime and `UMAMI_E2E=1`. Variables: `docs/runbooks/UMAMI.md`. There is no `webServer`; the stack is external.
  *
  *   UMAMI_E2E=1 UMAMI_WEBSITE_ID=<uuid> UMAMI_DB_CMD="<psql prefix>" pnpm e2e:umami
  */
