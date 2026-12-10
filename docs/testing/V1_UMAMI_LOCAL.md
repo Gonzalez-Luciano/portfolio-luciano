@@ -332,3 +332,19 @@ El proveedor local se reconstruyó desde cero desde un clon limpio del repositor
 ## Repeticion tras la limpieza del portfolio (2026-12-10)
 
 Tras mover la infraestructura al repositorio privado (cambios solo en comentarios y mensajes de los specs, sin tocar `web/src` ni `infra/`), se repitio contra la pila reconstruida: `UMAMI_E2E=1 UMAMI_E2E_MODE=off pnpm e2e:umami` con `web` recreado solo, con `env -u UMAMI_WEBSITE_ID -u UMAMI_TRACKER_URL`, en las 4 variantes (sin variables, solo URL, UUID nulo, UUID invalido): cada una 2 en verde y `/runtime-config.json` = `{}`. Se restauro ON (`runtime-config` con `trackerUrl` y `websiteId`) y `pnpm e2e:umami` dio 7 en verde y 2 omitidos. Despues `E2E_SITE_URL` paso a ser obligatoria en los specs: con `UMAMI_E2E=1` y sin ella fallan con un mensaje claro (verificado); sin `UMAMI_E2E=1` siguen omitiendose (9 omitidos).
+
+## Verificación manual de Luciano (2026-12-10)
+
+Revisión manual de la Fase D sobre la instancia de Umami reconstruida desde `luciano-vps-infra` (portfolio `https://lucianogonzalez.dev:9443`, host de Umami en `:9443`). Veredictos de Luciano:
+
+| Ítem | Veredicto |
+|---|---|
+| A. Preferencias | "Listo" |
+| B. Pageviews | "Funciona" |
+| C. Realtime | "Funciona" |
+| D. Eventos | "Funciona" |
+| E. Goals | "Funciona" |
+| F. Dashboard personal | "Funciona" |
+| G. Tablero Portfolio Overview | "Funciona" |
+| H. Privacidad | "Funciona" |
+| I. Analytics OFF | Cubierto por automatización; no se pidió prueba humana |

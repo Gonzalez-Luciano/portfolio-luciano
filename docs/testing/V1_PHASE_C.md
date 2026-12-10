@@ -98,7 +98,7 @@ Tras la regresión de C11 y la revisión independiente se aplicó una ola de cor
 | P-1 | `/runtime-config.json` responde `200` con `{}` (y `no-store`) con la analítica apagada | Corregido |
 | Larastan | Se acepta el nivel 1 | Aceptado |
 | Firefox/WebKit fuera del CI | Se acepta | Aceptado |
-| F-1 | Legibilidad del beat 3 en teléfono: **PENDIENTE** de la verificación en su propio teléfono. No está aceptado ni diferido | Pendiente |
+| F-1 | Legibilidad del beat 3 en teléfono: **CERRADO.** Verificado visualmente por Luciano el 2026-12-10: "Se ve bien, no hace falta un cambio." Sin cambio; CI sigue sin verificar el contraste de píxeles de la escena | Cerrado |
 
 ### 6.2 Commits
 
@@ -145,4 +145,4 @@ Sin `test.fixme` (0); humo 165 (antes 161; 163 antes de P-1); E2E de runtime 108
 
 ### 6.6 Estado
 
-El gate de la Fase C sigue pendiente de la verificación manual de Luciano, en particular F-1 en su teléfono.
+Actualización 2026-12-10: F-1 quedó cerrado por la verificación visual de Luciano ("Se ve bien, no hace falta un cambio."); CI sigue sin verificar el contraste de píxeles de la escena.

@@ -114,6 +114,6 @@ Resultados completos y comandos en `docs/testing/V1_PHASE_C.md`; defectos y hall
 ## Resumen de estado
 
 - Automatizado OK en frontend: lint, tipos, build, unitarias, E2E simulado y de runtime, i18n, tema, navegación, contacto, CV, proyectos, API caída, 404.
-- Parcial: accesibilidad (F-1 abierto), navegadores (sin Safari/iPhone reales), animaciones de pestaña oculta y claro/oscuro a nivel de píxel.
+- Parcial: accesibilidad (F-1 cerrado por verificación visual de Luciano el 2026-12-10, sin gating de contraste de píxeles en CI), navegadores (sin Safari/iPhone reales), animaciones de pestaña oculta y claro/oscuro a nivel de píxel.
 - Backend: todas las filas Automatizado OK salvo Larastan, que es Parcial (solo nivel 1).
 - Manual de Luciano: la columna entera sigue vacía; touch, touchpad, rotación y rendimiento en dispositivo real son manuales.

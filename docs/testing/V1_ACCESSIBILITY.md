@@ -2,7 +2,7 @@
 
 Fecha de la corrida: 2026-12-09. Rama `feat/v1.0.0-release-readiness`.
 
-**Qué está demostrado y qué no.** axe-core encontró 0 violaciones `serious`/`critical` en el DOM que puede evaluar. El texto de la escena sobre video/canvas/SVG **no es evaluable por axe** (lo reporta como `incomplete`) y solo se cubre con el cálculo de ratios de los tokens y con un muestreo de píxeles, que dejó un **hallazgo abierto (F-1, sección 4.1)**: un peor caso de 2,5:1 en el texto del beat 3 en móvil. El contraste a nivel de píxel de la escena **no está verificado por CI**; CI solo verifica los pares de tokens (`web/src/lib/contrast.test.ts`). Los resultados manuales (sección 8) **no están completados**: los llena Luciano.
+**Qué está demostrado y qué no.** axe-core encontró 0 violaciones `serious`/`critical` en el DOM que puede evaluar. El texto de la escena sobre video/canvas/SVG **no es evaluable por axe** (lo reporta como `incomplete`) y solo se cubre con el cálculo de ratios de los tokens y con un muestreo de píxeles, que dejó un hallazgo (F-1, sección 4.1), **cerrado por verificación visual de Luciano el 2026-12-10**: un peor caso de 2,5:1 en el texto del beat 3 en móvil. El contraste a nivel de píxel de la escena **no está verificado por CI**; CI solo verifica los pares de tokens (`web/src/lib/contrast.test.ts`). Los resultados manuales (sección 8) **no están completados**: los llena Luciano.
 
 ## 1. Alcance
 
@@ -48,7 +48,7 @@ No se modificó ningún token ni marcado: no se encontró ningún defecto real d
 
 ### 4.1 Hallazgos abiertos
 
-**F-1 (ABIERTO, escalado a Luciano) — contraste de peor caso 2,5:1 en el texto del beat 3 sobre halos de estrellas (móvil, ~80 % de scroll).**
+**F-1 (CERRADO, aceptado por Luciano) — contraste de peor caso 2,5:1 en el texto del beat 3 sobre halos de estrellas (móvil, ~80 % de scroll).** Verificado visualmente por Luciano el 2026-12-10: "Se ve bien, no hace falta un cambio." Sin cambio de código. La medición de 2,5:1 se conserva como historia; CI sigue sin verificar el contraste a nivel de píxel de la escena.
 
 - Evidencia: muestreo de píxeles reales en la zona del texto (texto oculto) en viewport móvil 412x915, beat 3 al 80 %: el píxel más claro del fondo da 2,5:1 contra `scene-light` (`#F3E9DD`); el promedio del fondo (`#574335`) da aproximadamente 7,7:1. En escritorio el peor caso es 5,0:1.
 - Severidad (evaluación honesta): posible fallo de WCAG 1.4.3 (AA) en píxeles aislados, severidad media provisoria. El impacto real depende de cuántos píxeles de los glifos y qué área de texto quedan sobre un halo; el muestreo no lo midió. Si solo roza algunas letras en un instante del scroll, el impacto es bajo; si un halo cubre palabras completas, es un fallo de legibilidad.
@@ -101,7 +101,7 @@ Completar en las columnas de resultado. No se rellenó ningún resultado.
 | 2 | Foco visible en cada control | Confirmar anillo de foco visible en enlaces, botones, galería, acordeón y menú | | | | |
 | 3 | Zoom del navegador al 200 % | Sin pérdida de contenido ni de funciones | | | | |
 | 4 | Reflow a 320 px CSS (zoom 400 % en 1280 px) | Sin scroll horizontal ni contenido cortado | | | | |
-| 5b | **F-1**: beat 3 en teléfono o viewport móvil a ~80 % de scroll, en tema claro y oscuro | ¿El texto es cómodamente legible con los halos de estrellas detrás? Anotar si algún halo cubre palabras completas | | | | |
+| 5b | **F-1**: beat 3 en teléfono o viewport móvil a ~80 % de scroll, en tema claro y oscuro | ¿El texto es cómodamente legible con los halos de estrellas detrás? Anotar si algún halo cubre palabras completas | | | | | Cerrado: Verificado visualmente por Luciano el 2026-12-10: "Se ve bien, no hace falta un cambio." |
 | 5 | Viewport móvil real | Objetivos táctiles cómodos, menú usable, texto legible, halo de estrellas del beat 3 sin cruzar el texto | | | | |
 | 6 | Movimiento reducido (ajuste del sistema operativo) | La escena no se anima, el contenido sigue legible y completo | | | | |
 | 7 | Nada crítico depende solo de hover | Toda información y acción es alcanzable con teclado y táctil | | | | |
