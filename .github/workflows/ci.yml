@@ -17,10 +17,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Runners are pinned to ubuntu-24.04: ubuntu-latest moved to 26.04, where
+# `playwright install --with-deps` cannot resolve its font packages.
 jobs:
   repository:
     name: Repository contract
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
@@ -44,7 +46,7 @@ jobs:
 
   frontend:
     name: Frontend
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web
@@ -118,7 +120,7 @@ jobs:
 
   e2e-runtime:
     name: Runtime end-to-end
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -179,7 +181,7 @@ jobs:
 
   backend:
     name: Backend
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     # The suite runs inside the repository's own Compose test profile rather
     # than against an ad-hoc runner environment. Several tests assert the
@@ -222,7 +224,7 @@ jobs:
 
   production-runtime:
     name: Production runtime
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     # Placeholder values: every Compose invocation in this job needs them, and
     # the teardown must still work when an earlier step failed.
@@ -307,7 +309,7 @@ jobs:
 
   security:
     name: Security scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
 
