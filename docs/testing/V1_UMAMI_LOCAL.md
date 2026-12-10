@@ -24,7 +24,7 @@ Requisitos: el portfolio en modo producción local sirviendo `lucianogonzalez.de
 |---|---|
 | `UMAMI_E2E=1` | Obligatoria; sin ella los specs se omiten. |
 | `UMAMI_E2E_MODE=off` | Ejecuta solo el contrato OFF (el portfolio debe estar arrancado sin valores válidos). |
-| `E2E_SITE_URL` | Origen del portfolio, p. ej. `https://lucianogonzalez.dev:<puerto>`. El de Umami se deriva sustituyendo el host por `analytics.lucianogonzalez.dev`. |
+| `E2E_SITE_URL` | **Obligatoria** con `UMAMI_E2E=1` (sin valor por defecto). Origen del portfolio, p. ej. `https://lucianogonzalez.dev:<puerto>`. El de Umami se deriva sustituyendo el host por `analytics.lucianogonzalez.dev`. |
 | `UMAMI_WEBSITE_ID` | UUID del sitio desechable (no se versiona). |
 | `UMAMI_DB_CMD` | Comando que ejecuta `psql` leyendo SQL por stdin contra la base de Umami (p. ej. `docker compose ... exec -T db psql -U <usuario> -d <base> -At -F "\|"`). Acopla el spec a las tablas `website_event` y `event_data` de Umami 3.5.1. |
 | `UMAMI_ADMIN_PASSWORD` | Opcional; activa las comprobaciones de Realtime y de la API de Umami. Nunca se imprime ni se versiona. |
@@ -329,3 +329,6 @@ El proveedor local se reconstruyó desde cero desde un clon limpio del repositor
 - `pnpm e2e:umami` (ON): 7 en verde, 2 omitidos (los dos tests OFF). Hostname registrado solo `lucianogonzalez.dev`; `event_data` 0 filas; 0 cookies; cada Goal con 1 conversión por clic real.
 - `UMAMI_E2E_MODE=off pnpm e2e:umami`: 4 variantes (sin variables, solo URL, UUID nulo, UUID inválido), cada una 2 en verde, `/runtime-config.json` = `200 {}`; ON restaurado después.
 
+## Repeticion tras la limpieza del portfolio (2026-12-10)
+
+Tras mover la infraestructura al repositorio privado (cambios solo en comentarios y mensajes de los specs, sin tocar `web/src` ni `infra/`), se repitio contra la pila reconstruida: `UMAMI_E2E=1 UMAMI_E2E_MODE=off pnpm e2e:umami` con `web` recreado solo, con `env -u UMAMI_WEBSITE_ID -u UMAMI_TRACKER_URL`, en las 4 variantes (sin variables, solo URL, UUID nulo, UUID invalido): cada una 2 en verde y `/runtime-config.json` = `{}`. Se restauro ON (`runtime-config` con `trackerUrl` y `websiteId`) y `pnpm e2e:umami` dio 7 en verde y 2 omitidos. Despues `E2E_SITE_URL` paso a ser obligatoria en los specs: con `UMAMI_E2E=1` y sin ella fallan con un mensaje claro (verificado); sin `UMAMI_E2E=1` siguen omitiendose (9 omitidos).

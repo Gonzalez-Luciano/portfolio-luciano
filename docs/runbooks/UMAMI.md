@@ -59,7 +59,7 @@ Los specs `web/e2e/analytics-ingestion.spec.ts` y `web/e2e/analytics-matrix.spec
 |---|---|
 | `UMAMI_E2E=1` | Obligatoria. |
 | `UMAMI_E2E_MODE=off` | Solo el contrato OFF (portfolio arrancado sin valores válidos). |
-| `E2E_SITE_URL` | Origen del portfolio (`https://lucianogonzalez.dev:<puerto>`); el de Umami se deriva con el host `analytics.lucianogonzalez.dev`. |
+| `E2E_SITE_URL` | Obligatoria con `UMAMI_E2E=1` (sin valor por defecto). Origen del portfolio (`https://lucianogonzalez.dev:<puerto>`); el de Umami se deriva con el host `analytics.lucianogonzalez.dev`. |
 | `UMAMI_WEBSITE_ID` | UUID del sitio desechable. |
 | `UMAMI_DB_CMD` | Comando `psql` que lee SQL por stdin contra la base de Umami (acopla a las tablas `website_event` y `event_data` de Umami 3.5.x). |
 | `UMAMI_ADMIN_PASSWORD` | Opcional; activa las comprobaciones de Realtime, API y Goals. |
