@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["node"], "lib": ["ES2022", "DOM", "DOM.Iterable"] },
-  "include": ["e2e", "playwright.config.ts", "playwright.runtime.config.ts"]
+  "include": ["e2e", "playwright.config.ts", "playwright.runtime.config.ts", "playwright.umami.config.ts"]
 }

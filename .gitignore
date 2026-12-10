@@ -35,4 +35,5 @@
 !/api/storage/logs/.gitignore
 /api/public/storage
 /web/test-results-runtime
+/web/test-results-umami
 /web/playwright-report-runtime
