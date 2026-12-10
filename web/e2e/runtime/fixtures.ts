@@ -10,7 +10,7 @@ const ANALYTICS_OFF_RUNTIME_CONFIG = (message: ConsoleMessage) =>
   /Failed to load resource|404|Not Found/i.test(message.text()) && new URL(message.location().url || 'http://x/').pathname === '/runtime-config.json'
 
 /**
- * The public API limiter allows 60 requests per minute per client IP, and one page load costs
+ * The public API limiter allows 300 requests per minute per client IP, and one page load costs
  * about seven of them. The gateway trusts X-Forwarded-For from private ranges (the Docker bridge),
  * so each test presents its own synthetic client address (RFC 2544 benchmark range) and the suite
  * does not exhaust a single bucket. The limiter itself is not under test here.

@@ -824,15 +824,12 @@ Esta verificación es **obligatoria y bloqueante**: debe pasar antes del go-live
 
 Contexto: `public-api` limita a **300 peticiones/min por IP** y `cv-download` a **30/min por IP** (`api/app/Providers/AppServiceProvider.php`), usando `$request->ip()`. Si Laravel ve la IP del edge de Cloudflare o la del gateway, visitantes distintos comparten un mismo cupo y el 429 (`rate_limited`) aparece antes de lo previsto.
 
-Cómo se configuran los trusted proxies (ya implementado, no inventar otro mecanismo):
-
-- `api/bootstrap/app.php` llama a `trustProxies()` con `TRUSTED_PROXIES` (default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`, también en `compose.production.yaml` y `.env.production.example`), confía `X-Forwarded-For` y `X-Forwarded-Proto` y descarta cualquier valor con comodín.
-- La cadena Cloudflare -> Caddy global -> gateway del portfolio -> API debe entregar la IP del visitante como primer salto no confiable. Para ello el Caddy global (de operaciones) debe declarar los rangos de Cloudflare en sus `trusted_proxies` y reenviar `X-Forwarded-For` con la IP real del cliente; el gateway del portfolio debe conservarla hacia el API.
+Cómo se configuran los trusted proxies: ya implementado en `api/bootstrap/app.php` (`TRUSTED_PROXIES`, ver la nota "IP del cliente y rate limiting" de la sección de decisiones de Fase 11 y `infra/caddy/Caddyfile.production:5`, `trusted_proxies static private_ranges` del gateway). Lo que debe aportar operaciones en el Caddy global (rangos de Cloudflare en sus `trusted_proxies` y reenvío de la IP real) está descrito en esa nota; no se repite aquí.
 
 Verificación previa al go-live (checklist):
 
 - [ ] Desde dos clientes con IP pública distinta (por ejemplo, una conexión de red fija y una de datos móviles), hacer una petición a `https://lucianogonzalez.dev/api/v1` y confirmar, con un diagnóstico temporal de operaciones (p. ej. un log del Caddy global con la IP de cliente y la cabecera `X-Forwarded-For` recibida por el gateway), que cada cliente llega con **su propia IP** y no con la de Cloudflare ni la del gateway.
-- [ ] Confirmar que los dos clientes **no comparten contador**: la cabecera `X-RateLimit-Remaining` de uno no disminuye por las peticiones del otro.
+- [ ] Confirmar que los dos clientes **no comparten contador**: la cabecera `X-RateLimit-Remaining` de uno no disminuye por las peticiones del otro (comando, ejecutado por operaciones en cada cliente: `curl -sI https://lucianogonzalez.dev/api/v1 | grep -i x-ratelimit-remaining`).
 - [ ] Confirmar que una cabecera `X-Forwarded-For` falsificada por el cliente no cambia la IP vista por Laravel.
 - [ ] Si alguna comprobación falla, **no lanzar**: ajustar los `trusted_proxies` del Caddy global (operaciones) y repetir.
 
