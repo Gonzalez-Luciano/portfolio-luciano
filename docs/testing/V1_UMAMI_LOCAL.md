@@ -169,7 +169,7 @@ Otras comprobaciones:
 | Cuerpos de `/api/send` (16 inspeccionados) | sin correo, sin nombre de archivo del CV, sin query ni hash; sin claves en `data` | cumplido; claves del payload: `data, hostname, language, name, referrer, screen, title, url, website` |
 | Nombres de evento distintos en la tabla | solo los 4 fijos | `cv-download, email-click, github-click, linkedin-click` |
 | Hosts solicitados por el navegador | solo los dos mapeados (más destinos externos interceptados) | `analytics.lucianogonzalez.dev`, `lucianogonzalez.dev`, `github.com` y `www.linkedin.com` (estos dos respondidos por `route`, nunca salieron) |
-| Sesiones registradas | 1 (mismo navegador) | 1 |
+| Sesiones en Umami | no se afirma un número | 1 en la tabla `session`; el ID de sesión de Umami es un hash derivado (IP, user agent, sitio, sal), así que lanzamientos distintos de Chromium desde la misma máquina colapsan en una sola sesión |
 
 Deltas observados en la última ejecución (salida literal del spec):
 
@@ -194,18 +194,29 @@ reopen /en after cv-download: expected 1, observed 1 ["1:/en"]
 click nav CV: expected 1, observed 1 ["2:cv-download/en"]
 ```
 
-No aparecieron duplicados ni filas extra en ninguna ejecución; no hizo falta tocar la integración ni filtrar evidencia.
+Cada ejecución completa del spec ON (4/4) produce exactamente 16 filas (pageviews y eventos) y el spec comprueba ese delta paso a paso; no hubo duplicados ni filas extra dentro de ninguna ejecución, ni hizo falta tocar la integración ni filtrar evidencia.
+
+**Totales en la base desechable (lo que Luciano verá en el panel de Umami):** 92 filas en `website_event` = 5 ejecuciones ON completas × 16 filas + 12 pageviews `/en` adicionales. Esas 12 filas (6 pares, 13:10-13:20 UTC) **no son duplicados de la aplicación**: son cargas de `/en` de las ejecuciones OFF con las variantes "solo URL" e "ID UUID nulo". Por un error del arnés (`UMAMI_WEBSITE_ID` exportado en la shell prevaleció sobre el env-file de Compose, antes de añadir `env -u`) esas dos variantes arrancaron con configuración ON; el tracker se montó y registró la carga, y el spec OFF falló correctamente en ese momento. Tras corregir el arnés, las cinco variantes pasaron con 0 filas nuevas. Estas filas se dejan en la base (no se filtra la evidencia); por eso el panel mostrará más pageviews de `/en` que las 5 ejecuciones limpias. Los eventos personalizados no se ven afectados: 25 (10 `cv-download`, 5 `email-click`, 5 `github-click`, 5 `linkedin-click`).
+
+## Alcance no cubierto
+
+- Firefox **no** se ejecutó: solo Chromium (la evidencia requerida). Firefox no tiene `--host-resolver-rules`.
+- La verificación en la interfaz de Umami queda **pendiente de la prueba manual de Luciano**; la evidencia automatizada es por SQL.
+
+## Incidente
+
+Durante un borrador temprano del spec OFF se usó una petición del lado Node (`request.get`), que no respeta `--host-resolver-rules`: se hizo un único `GET /runtime-config.json` al dominio real lucianogonzalez.dev (respondió Cloudflare con 522). Se eliminó de inmediato y todas las peticiones salen ahora desde dentro del navegador. No hubo ningún otro contacto con el dominio real.
 
 ## Contrato OFF (variantes)
 
-Se recreó solo `web` de `portfolio-v1-analytics` con cada variante y se ejecutó `UMAMI_E2E_MODE=off`:
+Se recreó solo `web` de `portfolio-v1-analytics` con cada variante y se ejecutó `UMAMI_E2E_MODE=off`. La tabla es el resultado tras corregir el arnés; las variantes "solo URL" e "ID UUID nulo" habían fallado antes por el error descrito arriba:
 
 | Variante | `/runtime-config.json` | Tracker `<script>` | Peticiones a `analytics.lucianogonzalez.dev` | CSP sin el origen | Sitio renderiza | Filas nuevas |
 |---|---|---|---|---|---|---|
 | ninguna variable | 200 `{}` + `Cache-Control: no-store` | 0 | 0 | sí | sí | 0 |
-| solo URL | idem | 0 | 0 | sí | sí | 0 |
+| solo URL (afectada por el error de arnés en una pasada previa: filas `/en` extra, ver arriba) | idem | 0 | 0 | sí | sí | 0 |
 | solo ID | idem | 0 | 0 | sí | sí | 0 |
-| ID UUID nulo | idem | 0 | 0 | sí | sí | 0 |
+| ID UUID nulo (idem) | idem | 0 | 0 | sí | sí | 0 |
 | URL `javascript:` | idem | 0 | 0 | sí | sí | 0 |
 
 Después se restauró la configuración ON y se ejecutó de nuevo el spec completo (4/4 en verde), por lo que la última ingesta posterior a la restauración existe.

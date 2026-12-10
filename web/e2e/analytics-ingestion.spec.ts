@@ -281,7 +281,9 @@ test.describe('Umami OFF contract (local, disposable)', () => {
       })
       expect(config).toEqual({ status: 200, cacheControl: 'no-store', body: '{}' })
       expect(analyticsRequests).toEqual([])
-      expect(response?.headers()['content-security-policy'] ?? '').not.toContain(ANALYTICS_HOST)
+      const csp = response?.headers()['content-security-policy']
+      expect(csp, 'the CSP header must exist').toBeTruthy()
+      expect(csp).not.toContain(ANALYTICS_HOST)
       expect(errors).toEqual([])
       expect(rows().length - before, 'no pageview ingested while OFF').toBe(0)
       console.log(`OFF run: config=200 {} no-store; analytics requests=${analyticsRequests.length}; csp-has-origin=false; new rows=0`)
