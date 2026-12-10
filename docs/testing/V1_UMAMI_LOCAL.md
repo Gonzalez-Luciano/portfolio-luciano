@@ -239,3 +239,11 @@ Chrome con perfil desechable (no toca tu Chrome normal ni el sitio real):
 ```
 
 Mientras ese Chrome está abierto, los dos nombres solo apuntan a este equipo; al cerrarlo no queda ningún cambio. El desmontaje se hace después de tu aprobación, por nombre exacto de proyecto (`portfolio-v1-umami`, `portfolio-v1-analytics`) y con `down -v`.
+
+## Repetición posterior a la corrección del limitador (2026-12-10)
+
+Tras la corrección del hallazgo de deadlock del limitador (`aadaf34`/`5087184`: store dedicado `CACHE_LIMITER_STORE=limiter`), se recrearon las imágenes y los contenedores de `portfolio-v1-analytics` desde `5087184` con `up -d --build --wait` (sin `down -v`: volúmenes de MySQL y Umami/PostgreSQL intactos, `migrate --force` sin cambios pendientes). `/runtime-config.json` devuelve la configuración ON, la CSP incluye `analytics.lucianogonzalez.dev:8443` y el humo `smoke-production.sh` da 163/163 (frente a 166/166 con analytics OFF: las 3 comprobaciones "frontend csp no third party (analytics off)" se omiten a propósito cuando el runtime está ON).
+
+El spec de ingesta se ejecutó una vez contra la pila reconstruida: 4 pruebas en verde, 1 omitida (el contrato OFF, que requiere `UMAMI_E2E_MODE=off`). Añadió 16 filas, como en cada ejecución ON completa.
+
+**Totales actuales en la base desechable (lo que verá el panel de Umami):** 108 filas en `website_event` = 78 pageviews (`/`: 18, `/en`: 60) + 30 eventos personalizados (12 `cv-download`, 6 `email-click`, 6 `github-click`, 6 `linkedin-click`). Las 12 filas `/en` extra de la sección anterior siguen incluidas.
