@@ -110,7 +110,6 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
   const problems: string[] = []
   const table: string[] = []
   let known = 0
-  let runStart = 0
 
   const fmt = (r: Row) => (r.type === 2 ? `event ${r.name} @${r.path}` : `pageview ${r.path}${r.query ? '?' + r.query : ''}`)
 
@@ -144,7 +143,6 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
     if (!ENABLED || OFF_MODE) return
     expect(WEBSITE_ID).toMatch(/^[0-9a-f-]{36}$/i)
     expect(DB_CMD).not.toBe('')
-    runStart = Date.now()
     browser = await launch()
     context = await visitorContext(browser, 0)
     watchSends(context, sends, sessions)
@@ -188,19 +186,26 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
       await page.locator('nav ul a[href="#contact"]').first().click()
       await expect(page).toHaveURL(/\/en#contact$/)
     })
+    // Every hash-only step asserts the URL really changed, so a no-op click or traversal cannot pass with 0 rows.
+    let menuHash = ''
     await step('in-page nav: mobile menu (pushState `#…`)', 'none (hash only)', [], async () => {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.locator('nav button[aria-haspopup="dialog"]').click()
-      await page.locator('dialog ol a').first().click()
+      const target = page.locator('dialog ol a').first()
+      menuHash = new URL((await target.getAttribute('href')) ?? '', page.url()).hash
+      expect(menuHash).toMatch(/^#\w/)
+      expect(menuHash).not.toBe('#contact')
+      await target.click()
+      await expect(page).toHaveURL(new RegExp(`/en${menuHash}$`))
       await page.setViewportSize({ width: 1280, height: 800 })
     })
     await step('Back (hash-only entry)', 'none (hash only)', [], async () => {
       await page.goBack()
-      expect(new URL(page.url()).pathname).toBe('/en')
+      await expect(page).toHaveURL(/\/en#contact$/)
     })
     await step('Forward (hash-only entry)', 'none (hash only)', [], async () => {
       await page.goForward()
-      expect(new URL(page.url()).pathname).toBe('/en')
+      await expect(page).toHaveURL(new RegExp(`/en${menuHash}$`))
     })
 
     await step('open `/es` (308 to `/`)', PV('/'), pv('/'), async () => {
@@ -242,10 +247,31 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
         await contact.scrollIntoViewIfNeeded()
       }
     }
-    const ids = [...sessions].map((id) => `'${id}'`).join(',')
+    // The two hero email links in the scroll scene (ScrollScene): the keyboard skip link, then the beat-3 link.
+    await step('reopen `/en` (hero)', '1x POST /api/send pageview /en', [{ type: 1, path: '/en' }], () => page.goto(`${SITE}/en`))
+    const skip = page.locator('a.sr-only[data-umami-event="email-click"]')
+    await step('hero skip link `email-click` (Tab + Enter)', '1x POST /api/send email-click', [{ type: 2, name: 'email-click', path: '/en' }], async () => {
+      for (let i = 0; i < 40 && !(await skip.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+      await expect(skip).toBeFocused()
+      await expect(skip).toBeVisible()
+      await page.keyboard.press('Enter')
+    })
+    const beat3 = page.locator('a[data-umami-event="email-click"][tabindex="-1"]')
+    await step('hero beat-3 link `email-click` (scroll + click)', '1x POST /api/send email-click', [{ type: 2, name: 'email-click', path: '/en' }], async () => {
+      await page.mouse.move(640, 400)
+      for (let i = 0; i < 60 && !((await beat3.getAttribute('class')) ?? '').includes('pointer-events-auto'); i++) {
+        await page.mouse.wheel(0, 250)
+        await page.waitForTimeout(120)
+      }
+      expect(await beat3.getAttribute('class')).toContain('pointer-events-auto')
+      await beat3.click()
+    })
+
+    const ids = [...sessions].map((id) => `'${id.replace(/[^0-9a-f-]/gi, '')}'`).join(',')
     expect(Number(sql(`select count(*) from event_data where website_id='${WEBSITE_ID}' and website_event_id in (select event_id from website_event where session_id in (${ids}));`))).toBe(0)
     const names = sessionRows(sessions).filter((r) => r.type === 2).map((r) => r.name).sort()
-    expect(names).toEqual([...FIXED_EVENTS].sort())
+    expect([...new Set(names)]).toEqual([...FIXED_EVENTS].sort())
+    expect(names.filter((n) => n === 'email-click')).toHaveLength(3)
     expect(problems, 'console / page errors').toEqual([])
   })
 
@@ -270,14 +296,17 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
           return (await fetch(path, { headers: { authorization: `Bearer ${token}` } })).json()
         }, { password: ADMIN_PASSWORD, path })
 
-      // Umami API vs PostgreSQL for this run's window (all sessions in the window, so it equals the DB count exactly).
+      // Umami API vs PostgreSQL for this run's window. The window is bounded by the session's own first/last
+      // `created_at` (Umami's clock), not the host clock, so host/container clock skew cannot clip the first row.
+      const ids = [...sessions].map((id) => `'${id.replace(/[^0-9a-f-]/gi, '')}'`).join(',')
+      const [from, to] = sql(`select floor(extract(epoch from min(created_at))*1000), ceil(extract(epoch from max(created_at))*1000) from website_event where session_id in (${ids});`).split('|').map(Number)
       const now = Date.now()
-      const stats = await api<{ pageviews: number }>(`/api/websites/${WEBSITE_ID}/stats?startAt=${runStart}&endAt=${now}`)
-      const dbPageviews = Number(sql(`select count(*) from website_event where website_id='${WEBSITE_ID}' and event_type=1 and created_at between to_timestamp(${runStart / 1000}) and to_timestamp(${now / 1000});`))
+      const stats = await api<{ pageviews: number }>(`/api/websites/${WEBSITE_ID}/stats?startAt=${from}&endAt=${to}`)
+      const dbPageviews = Number(sql(`select count(*) from website_event where website_id='${WEBSITE_ID}' and event_type=1 and created_at between to_timestamp(${from / 1000}) and to_timestamp(${to / 1000});`))
       const mine = sessionRows(sessions)
       expect(stats.pageviews).toBe(dbPageviews)
       expect(stats.pageviews).toBeGreaterThanOrEqual(mine.filter((r) => r.type === 1).length)
-      const events = await api<{ x: string; y: number }[]>(`/api/websites/${WEBSITE_ID}/metrics?type=event&startAt=${runStart}&endAt=${now}`)
+      const events = await api<{ x: string; y: number }[]>(`/api/websites/${WEBSITE_ID}/metrics?type=event&startAt=${from}&endAt=${to}`)
       for (const name of FIXED_EVENTS) expect(events.find((e) => e.x === name)?.y ?? 0, `${name} in Umami event metrics`).toBeGreaterThanOrEqual(1)
       // The dashboard's default range ("Last 24 hours": start of the hour 24 h ago .. end of the current hour).
       const hour = 3_600_000
@@ -286,7 +315,7 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
       table.push(`| (Umami API) stats run window | | pageviews=${stats.pageviews} (PostgreSQL ${dbPageviews}); event metrics ${JSON.stringify(events)} | default 24 h range pageviews=${day.pageviews} | |`)
 
       // Realtime: the page polls /api/realtime every 10 s (last 30 min). A brand-new visitor shows up, then its navigation and event.
-      const realtime: { at: number; events: { sessionId: string; eventName: string | null; urlPath: string }[]; totals: Record<string, number> }[] = []
+      const realtime: { at: number; events: { __type: string; sessionId: string; eventName: string | null; urlPath: string }[]; totals: Record<string, number> }[] = []
       dash.on('response', async (response) => {
         if (new URL(response.url()).pathname === `/api/realtime/${WEBSITE_ID}`) realtime.push({ at: Date.now(), ...(await response.json()) })
       })
@@ -313,9 +342,13 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
       await opened.close()
       await expect.poll(seen('/en', 'github-click'), { timeout: 25_000, message: 'Realtime shows the event' }).toBe(true)
       const after = realtime.at(-1)!.totals
-      expect(after.views).toBeGreaterThanOrEqual(before.views + 2)
-      expect(after.visitors).toBeGreaterThanOrEqual(before.visitors + 1)
-      expect(after.events).toBeGreaterThanOrEqual(before.events + 1)
+      // Window-wide totals slide (last 30 min: old rows drop out), so the proof is per session: the visitor's own
+      // entries in the latest Realtime payload are exactly 2 pageviews and 1 event. Totals are only logged.
+      const own = realtime.at(-1)!.events.filter((e) => visitorSessions.has(e.sessionId))
+      // The log also carries one `__type: 'session'` entry per visitor; count pageview and event entries only.
+      expect(own.filter((e) => e.__type === 'pageview').map((e) => e.urlPath).sort()).toEqual(['/', '/en'])
+      expect(own.filter((e) => e.__type === 'event').map((e) => e.eventName)).toEqual(['github-click'])
+      expect(own.filter((e) => e.__type === 'session')).toHaveLength(1)
       await expect(dash.locator('body')).toContainText('github-click')
       await visitor.close()
       table.push(`| (Realtime) new visitor: open /, open /en, click github-click | 3x POST /api/send | ${visitorSends.map((s) => `${s.kind} ${s.path} -> ${s.status}`).join('; ')} | first pageview visible in Realtime after ${Math.round(firstSeen / 1000)} s; totals ${JSON.stringify(before)} -> ${JSON.stringify(after)} | |`)
