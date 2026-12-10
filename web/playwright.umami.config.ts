@@ -10,7 +10,7 @@ import { defineConfig, devices } from '@playwright/test'
  */
 export default defineConfig({
   testDir: 'e2e',
-  testMatch: 'analytics-ingestion.spec.ts',
+  testMatch: ['analytics-ingestion.spec.ts', 'analytics-matrix.spec.ts'],
   outputDir: 'test-results-umami',
   timeout: 180_000,
   expect: { timeout: 15_000 },

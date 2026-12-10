@@ -10,7 +10,7 @@ const PORT = 4173
 export default defineConfig({
   testDir: 'e2e',
   // Runtime specs need the external production stack (`pnpm e2e:runtime`), never this mocked run. The Umami ingestion proof is its own config (playwright.umami.config.ts).
-  testIgnore: ['**/runtime/**', '**/analytics-ingestion.spec.ts'],
+  testIgnore: ['**/runtime/**', '**/analytics-ingestion.spec.ts', '**/analytics-matrix.spec.ts'],
   outputDir: 'test-results',
   timeout: 30_000,
   expect: { timeout: 10_000 },
