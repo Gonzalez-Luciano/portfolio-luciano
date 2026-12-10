@@ -266,7 +266,9 @@ una configuración válida, el front carga una sola vez el tracker de Umami y
 solo expone los cuatro eventos fijos sin propiedades. Umami es un servicio
 externo e independiente del runtime del portfolio: no hay contenedor, tabla,
 volumen, secreto ni endpoint Laravel compartido. Su despliegue e ingestión real
-pertenecen a operaciones en Fase 12; Fase 13 revisa sus datos reales.
+pertenecen a operaciones en Fase 12; Fase 13 revisa sus datos reales. El contrato
+con el proveedor está en `docs/runbooks/UMAMI.md`; el servicio vive en un
+repositorio privado de infraestructura (`Gonzalez-Luciano/luciano-vps-infra`).
 
 ---
 

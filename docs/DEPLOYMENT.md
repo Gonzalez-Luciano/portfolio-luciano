@@ -788,6 +788,7 @@ reiniciar el contenedor `web`. **No se reconstruye la imagen, no cambia el
 digest y no se crea otra release.** Si falta cualquiera de los dos valores, o
 son inválidos, la analítica queda OFF y `/runtime-config.json` responde `200` con
 el cuerpo `{}` (no `404`); en ambos estados el header es `Cache-Control: no-store`.
+Contrato completo con el proveedor (atributos del tracker, eventos, CSP, pruebas): `docs/runbooks/UMAMI.md`. El servicio Umami no forma parte de este repositorio ni de `compose.production.yaml`.
 Con la analítica apagada, el contenedor `web` también debe poder escribir `/srv/www/runtime-config.json`: no usar `read_only` ni un usuario no root sin una ruta escribible, o el entrypoint falla y el contenedor entra en bucle de reinicio.
 
 ### Limitaciones conocidas de esta release

@@ -1,119 +1,10 @@
-# Prueba local de ingesta de Umami (v1.0.0, Fase D, D2)
+# Prueba local de ingesta de Umami (v1.0.0, Fase D)
 
-Evidencia de que el tracker del portfolio llega a una instancia **desechable** de Umami y que lo registrado coincide con el contrato de la especificación 4.9. Nada de esto toca producción, Cloudflare, DNS ni el dominio real: el navegador de prueba resuelve `lucianogonzalez.dev` y `analytics.lucianogonzalez.dev` a `127.0.0.1` y cualquier otro host es no resoluble.
+Evidencia de que el tracker del portfolio llega a una instancia **desechable** de Umami y que lo registrado coincide con el contrato de `docs/runbooks/UMAMI.md` y de la especificación 4.9. Nada de esto toca producción, Cloudflare, DNS ni el dominio real: el navegador de prueba resuelve `lucianogonzalez.dev` y `analytics.lucianogonzalez.dev` a `127.0.0.1` y cualquier otro host es no resoluble.
 
-El arnés vive solo en el directorio ignorado por Git `.superpowers/umami-local/` y **no** se añade a `compose.production.yaml`. Lo único versionado es el spec (`web/e2e/analytics-ingestion.spec.ts`), su configuración (`web/playwright.umami.config.ts`, script `pnpm e2e:umami`) y este documento. El spec no corre en `playwright test` ni en CI (`testIgnore` en `playwright.config.ts` y `UMAMI_E2E=1` obligatorio).
+Este documento es solo la **evidencia del lado del portfolio**. La infraestructura que provee Umami (servicio, PostgreSQL, TLS local, configuración del sitio, Goals, Dashboard y Board) vive en el repositorio privado de infraestructura `Gonzalez-Luciano/luciano-vps-infra` y no se describe aquí. Lo versionado en este repositorio es el spec (`web/e2e/analytics-ingestion.spec.ts`, `web/e2e/analytics-matrix.spec.ts`), su configuración (`web/playwright.umami.config.ts`, script `pnpm e2e:umami`) y este documento. Los specs no corren en `playwright test` ni en CI (`testIgnore` en `playwright.config.ts` y `UMAMI_E2E=1` obligatorio).
 
-Configuración final del sitio, Goals, Board, Dashboard y preferencias (D4 y D5): `docs/runbooks/UMAMI.md`; investigación de funciones: `docs/testing/V1_UMAMI_FEATURES.md`.
-
-## Imágenes fijadas
-
-| Imagen | Tag | Digest |
-|---|---|---|
-| Umami | `ghcr.io/umami-software/umami:3.5.1` | `sha256:3a7d6bc4a873db874c0674fd38cddb2507d416dc7beccacd19e2d196d02222a0` |
-| PostgreSQL | `postgres:17.12-alpine` | `sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0` |
-| Caddy (terminador TLS) | `caddy:2.11.9-alpine` | `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` |
-
-`17.12-alpine` es el último parche de la rama 17 publicado en Docker Hub al momento de la prueba (no se usó `postgres:18`).
-
-## Arnés (contenido de los archivos de scratch, sin secretos)
-
-Proyecto `portfolio-v1-umami`. `.env` (no versionado) define `POSTGRES_PASSWORD`, `APP_SECRET` y `TWO_FACTOR_ENCRYPTION_KEY` aleatorios (`openssl rand -hex`).
-
-`compose.yaml`:
-
-```yaml
-name: portfolio-v1-umami
-services:
-  db:
-    image: postgres:17.12-alpine
-    environment:
-      POSTGRES_DB: umami
-      POSTGRES_USER: umami
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - umami-db:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    restart: unless-stopped
-  umami:
-    image: ghcr.io/umami-software/umami:3.5.1
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://umami:${POSTGRES_PASSWORD}@db:5432/umami
-      APP_SECRET: ${APP_SECRET}
-      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY}
-      DISABLE_TELEMETRY: "1"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/heartbeat || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-    restart: unless-stopped
-  tls:
-    image: caddy:2.11.9-alpine
-    depends_on:
-      - umami
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "127.0.0.1:8443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-    restart: unless-stopped
-volumes:
-  umami-db:
-  caddy-data:
-```
-
-`Caddyfile` (certificados de una CA interna efímera; no se instala nada en el almacén de confianza del sistema):
-
-```caddyfile
-{
-	local_certs
-	skip_install_trust
-}
-
-lucianogonzalez.dev {
-	tls internal
-	reverse_proxy host.docker.internal:28100
-}
-
-analytics.lucianogonzalez.dev {
-	tls internal
-	reverse_proxy umami:3000
-}
-```
-
-El portfolio corre como proyecto aislado `portfolio-v1-analytics` desde `compose.production.yaml` en `127.0.0.1:28100` (nunca `8000`), con este env-file desechable (valores aleatorios, no versionado):
-
-```dotenv
-GATEWAY_HOST=127.0.0.1
-GATEWAY_PORT=28100
-APP_URL=https://lucianogonzalez.dev:8443
-APP_KEY=base64:<aleatorio>
-MYSQL_DATABASE=portfolio
-MYSQL_USER=portfolio
-MYSQL_PASSWORD=<aleatorio>
-MYSQL_ROOT_PASSWORD=<aleatorio>
-UMAMI_TRACKER_URL=https://analytics.lucianogonzalez.dev:8443/script.js
-UMAMI_WEBSITE_ID=<UUID del sitio desechable>
-```
-
-Pasos de arranque:
-
-1. `docker compose -p portfolio-v1-umami --env-file .env -f compose.yaml up -d --wait`.
-2. Login por API en `https://analytics.lucianogonzalez.dev:8443/api/auth/login` con `admin`/`umami`. Umami 3.5.x exige cambiar la contraseña (`passwordChangeRequired: true`): `POST /api/me/password` con una contraseña aleatoria, guardada solo en `admin-password.txt`. El `admin/umami` por defecto deja de funcionar (verificado: 401).
-3. `POST /api/websites` con `{"name":"lucianogonzalez.dev","domain":"lucianogonzalez.dev"}`; el UUID devuelto es el Website ID (solo en `.env` de scratch).
-4. `docker compose -p portfolio-v1-analytics ... up -d --build --wait`, `php artisan migrate --force` en `api`, y `bash infra/validation/seed-synthetic.sh portfolio-v1-analytics` (contenido ficticio: enlaces de CV, GitHub, LinkedIn y correo existen).
-
-Nota de arnés: las variables `UMAMI_*` exportadas en la shell tienen prioridad sobre el env-file en la interpolación de Compose. Para las variantes "analytics OFF" hay que ejecutar Compose sin esas variables en el entorno (`env -u UMAMI_WEBSITE_ID -u UMAMI_TRACKER_URL`); de lo contrario la variante "sin ID" arranca con ID y la prueba falla por un error del arnés, no de la aplicación.
+Los resultados de abajo se obtuvieron contra Umami 3.5.1 con PostgreSQL 17 (versiones fijadas por el repositorio de infraestructura). Los cambios de infraestructura posteriores (reconstrucción desde cero en un clon limpio de ese repositorio) se revalidaron con los mismos specs: ver "Reconstrucción del proveedor" al final.
 
 ## Navegador de prueba
 
@@ -127,18 +18,26 @@ más `ignoreHTTPSErrors: true` solo en ese contexto desechable, contexto nuevo, 
 
 ## Cómo ejecutarlo
 
+Requisitos: el portfolio en modo producción local sirviendo `lucianogonzalez.dev` (con `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` del sitio desechable) y un Umami compatible sirviendo `analytics.lucianogonzalez.dev`, ambos accesibles desde la máquina que ejecuta Playwright con un mismo puerto TLS. Cómo levantar ese proveedor: repositorio privado `Gonzalez-Luciano/luciano-vps-infra`. Los specs solo usan variables de entorno:
+
+| Variable | Significado |
+|---|---|
+| `UMAMI_E2E=1` | Obligatoria; sin ella los specs se omiten. |
+| `UMAMI_E2E_MODE=off` | Ejecuta solo el contrato OFF (el portfolio debe estar arrancado sin valores válidos). |
+| `E2E_SITE_URL` | Origen del portfolio, p. ej. `https://lucianogonzalez.dev:<puerto>`. El de Umami se deriva sustituyendo el host por `analytics.lucianogonzalez.dev`. |
+| `UMAMI_WEBSITE_ID` | UUID del sitio desechable (no se versiona). |
+| `UMAMI_DB_CMD` | Comando que ejecuta `psql` leyendo SQL por stdin contra la base de Umami (p. ej. `docker compose ... exec -T db psql -U <usuario> -d <base> -At -F "\|"`). Acopla el spec a las tablas `website_event` y `event_data` de Umami 3.5.1. |
+| `UMAMI_ADMIN_PASSWORD` | Opcional; activa las comprobaciones de Realtime y de la API de Umami. Nunca se imprime ni se versiona. |
+
 ```bash
 cd web
-export UMAMI_E2E=1
-export E2E_SITE_URL=https://lucianogonzalez.dev:8443
-export UMAMI_WEBSITE_ID=<uuid del sitio desechable>
-export UMAMI_DB_CMD='docker compose -p portfolio-v1-umami --env-file <ruta>/.env -f <ruta>/compose.yaml exec -T db psql -U umami -d umami -At -F "|"'
-export UMAMI_ADMIN_PASSWORD="$(cat <ruta>/admin-password.txt)"   # opcional: activa las comprobaciones de Realtime / API de Umami (nunca se imprime ni se versiona)
-pnpm e2e:umami                               # ingesta con analytics ON (analytics-ingestion + analytics-matrix)
-UMAMI_E2E_MODE=off pnpm e2e:umami            # contrato OFF (tras recrear solo `web` sin valores válidos)
+UMAMI_E2E=1 pnpm e2e:umami                 # ingesta con analytics ON (analytics-ingestion + analytics-matrix)
+UMAMI_E2E=1 UMAMI_E2E_MODE=off pnpm e2e:umami   # contrato OFF
 ```
 
-`pnpm e2e:umami` ejecuta dos specs: `analytics-ingestion.spec.ts` (D2, deltas sobre toda la tabla) y `analytics-matrix.spec.ts` (D3, filas atribuidas a la sesión de Umami propia de la ejecución; ver abajo). Ambos están en `testIgnore` de `playwright.config.ts`, así que `playwright test` y CI no los listan.
+`pnpm e2e:umami` ejecuta dos specs: `analytics-ingestion.spec.ts` (deltas sobre toda la tabla) y `analytics-matrix.spec.ts` (filas atribuidas a la sesión de Umami propia de la ejecución; ver abajo). Ambos están en `testIgnore` de `playwright.config.ts`, así que `playwright test` y CI no los listan.
+
+Nota para las variantes OFF: las variables `UMAMI_*` exportadas en la shell tienen prioridad sobre un env-file en la interpolación de Compose. Hay que recrear el contenedor `web` del portfolio sin esas variables en el entorno (`env -u UMAMI_WEBSITE_ID -u UMAMI_TRACKER_URL`); de lo contrario la variante "sin ID" arranca con ID y la prueba falla por un error del arnés, no de la aplicación.
 
 El spec lee `website_event` y `event_data` directamente de PostgreSQL y compara el delta exacto de filas tras cada paso (espera el delta y luego una ventana de 2,5 s para probar que no llegan filas extra).
 
@@ -214,7 +113,7 @@ Durante un borrador temprano del spec OFF se usó una petición del lado Node (`
 
 ## Contrato OFF (variantes)
 
-Se recreó solo `web` de `portfolio-v1-analytics` con cada variante y se ejecutó `UMAMI_E2E_MODE=off`. La tabla es el resultado tras corregir el arnés; las variantes "solo URL" e "ID UUID nulo" habían fallado antes por el error descrito arriba:
+Se recreó solo `web` del portfolio con cada variante y se ejecutó `UMAMI_E2E_MODE=off`. La tabla es el resultado tras corregir el arnés; las variantes "solo URL" e "ID UUID nulo" habían fallado antes por el error descrito arriba:
 
 | Variante | `/runtime-config.json` | Tracker `<script>` | Peticiones a `analytics.lucianogonzalez.dev` | CSP sin el origen | Sitio renderiza | Filas nuevas |
 |---|---|---|---|---|---|---|
@@ -230,24 +129,10 @@ Después se restauró la configuración ON y se ejecutó de nuevo el spec comple
 
 Con el mismo cliente (misma IP) cargando una página en frío se vieron respuestas HTTP 500 intermitentes en `/api/v1/{locale}/site|technologies|projects`. La causa en los logs de `api` es `SQLSTATE[40001] 1213 Deadlock` en `insert ignore into cache` (limitador de peticiones sobre el store `CACHE_STORE=database`): las ~7 peticiones concurrentes de una carga comparten la misma clave del limitador. 20 deadlocks en unas ~15 cargas con una sola IP. La suite de Fase C no lo ve porque aleatoriza `X-Forwarded-For` por prueba. No afecta la ingesta (los eventos se registran igual), pero un visitante real podría ver una región fallida. Se reporta para decisión; no se modificó en D2.
 
-## Ver F-1 y probar a mano
-
-La pila queda levantada para la prueba manual de Luciano:
-
-- Sitio: `https://lucianogonzalez.dev:8443/` (y `/en`).
-- Umami: `https://analytics.lucianogonzalez.dev:8443/` (usuario `admin`; la contraseña está solo en `.superpowers/umami-local/admin-password.txt`). En el panel del sitio "lucianogonzalez.dev" se ven los pageviews y los eventos; también permite revisar F-1.
-
-Chrome con perfil desechable (no toca tu Chrome normal ni el sitio real):
-
-```text
-"C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="%TEMP%\portfolio-umami-profile" --host-resolver-rules="MAP lucianogonzalez.dev 127.0.0.1,MAP analytics.lucianogonzalez.dev 127.0.0.1" --ignore-certificate-errors https://lucianogonzalez.dev:8443/
-```
-
-Mientras ese Chrome está abierto, los dos nombres solo apuntan a este equipo; al cerrarlo no queda ningún cambio. El desmontaje se hace después de tu aprobación, por nombre exacto de proyecto (`portfolio-v1-umami`, `portfolio-v1-analytics`) y con `down -v`.
 
 ## Repetición posterior a la corrección del limitador (2026-12-10)
 
-Tras la corrección del hallazgo de deadlock del limitador (`aadaf34`/`5087184`: store dedicado `CACHE_LIMITER_STORE=limiter`), se recrearon las imágenes y los contenedores de `portfolio-v1-analytics` desde `5087184` con `up -d --build --wait` (sin `down -v`: volúmenes de MySQL y Umami/PostgreSQL intactos, `migrate --force` sin cambios pendientes). `/runtime-config.json` devuelve la configuración ON, la CSP incluye `analytics.lucianogonzalez.dev:8443` y el humo `smoke-production.sh` da 163/163 (frente a 166/166 con analytics OFF: las 3 comprobaciones "frontend csp no third party (analytics off)" se omiten a propósito cuando el runtime está ON).
+Tras la corrección del hallazgo de deadlock del limitador (`aadaf34`/`5087184`: store dedicado `CACHE_LIMITER_STORE=limiter`), se recrearon las imágenes y los contenedores del portfolio desde `5087184` con `up -d --build --wait` (volúmenes de MySQL y de la base de Umami intactos, `migrate --force` sin cambios pendientes). `/runtime-config.json` devuelve la configuración ON, la CSP incluye `analytics.lucianogonzalez.dev:8443` y el humo `smoke-production.sh` da 163/163 (frente a 166/166 con analytics OFF: las 3 comprobaciones "frontend csp no third party (analytics off)" se omiten a propósito cuando el runtime está ON).
 
 El spec de ingesta se ejecutó una vez contra la pila reconstruida: 4 pruebas en verde, 1 omitida (el contrato OFF, que requiere `UMAMI_E2E_MODE=off`). Añadió 16 filas, como en cada ejecución ON completa.
 
@@ -255,7 +140,7 @@ El spec de ingesta se ejecutó una vez contra la pila reconstruida: 4 pruebas en
 
 ## Fase D3 (2026-12-10): pageview inicial, matriz, eventos, Realtime, OFF y versión
 
-Pila sin cambios (sin `down -v`, sin borrar datos). Las ejecuciones de D3 usan sesiones propias: el spec `analytics-matrix.spec.ts` usa un user agent de Chrome de escritorio único por ejecución (Umami deriva la sesión de IP + user agent + sitio + sal) y cuenta solo las filas de los `sessionId` que devuelven sus propias respuestas de `/api/send`. Así los datos de pruebas manuales no se mezclan con los conteos. Las sondas puntuales (`probe-initial.mjs`, `probe-dashboard.mjs`, `probe-bfcache.mjs`, `probe-website.mjs`) viven solo en el directorio de scratch ignorado.
+Sin borrar datos del proveedor local. Las ejecuciones de D3 usan sesiones propias: el spec `analytics-matrix.spec.ts` usa un user agent de Chrome de escritorio único por ejecución (Umami deriva la sesión de IP + user agent + sitio + sal) y cuenta solo las filas de los `sessionId` que devuelven sus propias respuestas de `/api/send`. Así los datos de pruebas manuales no se mezclan con los conteos. Las sondas puntuales citadas abajo fueron scripts desechables y no se versionan.
 
 ### 1. Problema reportado: "no aparece la vista hasta que hago clic en un evento"
 
@@ -273,7 +158,7 @@ Pila sin cambios (sin `down -v`, sin borrar datos). Las ejecuciones de D3 usan s
 
 El pageview del primer acceso quedó guardado **10 minutos y 23 segundos antes** del primer clic. El panel ya podía mostrarlo; simplemente no volvió a pedir los datos.
 
-**Evidencia 2: primer acceso real con Microsoft Edge 158, perfil nuevo** (`probe-initial.mjs`: `launchPersistentContext` con `channel: 'msedge'` y un directorio de perfil temporal vacío, con ventana). Hay **dos relojes**: la línea `in-page` usa `performance.now()` de la página, relativo al inicio de *esa* navegación; las líneas `+N ms` son tiempo de pared de Node desde el arranque de la sonda, que incluye lanzar Edge (unos 300 ms antes de que empiece la navegación). Por eso el `<script>` aparece en 257 ms (página) y `script.js` en +635 ms (sonda): es el mismo instante medido con dos orígenes distintos.
+**Evidencia 2: primer acceso real con Microsoft Edge 158, perfil nuevo** (sonda puntual no versionada: `launchPersistentContext` con `channel: 'msedge'` y un directorio de perfil temporal vacío, con ventana). Hay **dos relojes**: la línea `in-page` usa `performance.now()` de la página, relativo al inicio de *esa* navegación; las líneas `+N ms` son tiempo de pared de Node desde el arranque de la sonda, que incluye lanzar Edge (unos 300 ms antes de que empiece la navegación). Por eso el `<script>` aparece en 257 ms (página) y `script.js` en +635 ms (sonda): es el mismo instante medido con dos orígenes distintos.
 
 ```text
 in-page (performance.now, desde la navegación): readyState loading 53 ms -> interactive 181 ms -> complete 188 ms; <script> del tracker insertado 257 ms (readyState=complete)
@@ -288,7 +173,7 @@ PostgreSQL: 19:38:13.025 pageview / lucianogonzalez.dev edge-chromium es
 
 La carga dinámica del tracker es compatible con el pageview automático. El tracker 3.5.1 (`src/tracker/index.ts`) llama a `init()` al cargar si `document.readyState === 'complete'`; si no, escucha `readystatechange`. `init()` envía el pageview y después instala los hooks de `pushState`/`replaceState`/`popstate` y de clics. Aquí el `<script>` se inserta con el documento ya `complete`, y el pageview sale 3 ms después de que llega `script.js`. La URL enviada no lleva query ni hash (`data-exclude-search`/`data-exclude-hash`). La redirección `/es` → `/` (308 del gateway, antes de cargar el HTML) también da un solo pageview `/`.
 
-**Evidencia 3: el panel no se refresca** (`probe-dashboard.mjs`; panel abierto en Chromium tras el login real del formulario, zona horaria `America/Argentina/Buenos_Aires`; visitante en Edge real con perfil nuevo):
+**Evidencia 3: el panel no se refresca** (sonda puntual no versionada; panel abierto en Chromium tras el login real del formulario, zona horaria `America/Argentina/Buenos_Aires`; visitante en Edge real con perfil nuevo):
 
 ```text
 +  1s dashboard GET /stats -> pageviews=85 (ventana "Last 24 hours", endAt=19:59:59.999Z)
@@ -320,7 +205,7 @@ Esto encaja con la cronología de Luciano. La última ejecución automática ant
 
 **Cómo puede confirmarlo Luciano:** con la pestaña de Overview abierta, abrir el portfolio en otra ventana y mirar **Realtime** (aparece en ≤ 10 s) o pulsar el botón de refrescar / recargar Overview. Para descartar DNT en Edge: `edge://settings/privacy`, opción "Enviar solicitudes de 'No realizar seguimiento'"; en la consola del portfolio, `navigator.doNotTrack` debe ser `null` o `"0"`. Con DNT activo no se envía **nada**, ni siquiera los clics. Para descartar el certificado local: con DevTools → Network abierto, recargar el portfolio y comprobar que `script.js` (host `analytics.lucianogonzalez.dev`) da 200 y que hay un `POST /api/send`. Si aparece `ERR_CERT_*` o `(failed)`, el certificado de ese host no está aceptado. Solución local: abrir antes `https://analytics.lucianogonzalez.dev:8443/` y aceptar la advertencia, o lanzar Edge con los mismos flags que el comando de Chrome (`--user-data-dir=… --host-resolver-rules=… --ignore-certificate-errors`, ejecutable `msedge.exe`). En producción no aplica.
 
-Nota sobre visitantes: el ID de sesión de Umami es un hash de (IP, user agent, sitio, sal). Las sondas de Edge de D3 se agruparon con la sesión `edge-chromium` de Luciano (misma máquina y mismo UA), aunque con otro `visit_id`: `probe-initial.mjs` a las 19:38, `probe-dashboard.mjs` a las 19:41 y `probe-bfcache.mjs` (4 pageviews) a las 19:48:27–19:48:35. Esa sesión tiene ahora **12 pageviews y 1 evento**; solo los 4 pageviews de 15:10–15:20 y el `github-click` de 15:20:47 son de Luciano. Un mismo navegador en la misma máquina no suma un "visitante" nuevo en el mismo período de sal, aunque el perfil sea nuevo.
+Nota sobre visitantes: el ID de sesión de Umami es un hash de (IP, user agent, sitio, sal). Las sondas de Edge de D3 se agruparon con la sesión `edge-chromium` de Luciano (misma máquina y mismo UA), aunque con otro `visit_id`: la sonda de primer acceso a las 19:38, la del panel a las 19:41 y la de Atrás/Adelante (4 pageviews) a las 19:48:27–19:48:35. Esa sesión tiene ahora **12 pageviews y 1 evento**; solo los 4 pageviews de 15:10–15:20 y el `github-click` de 15:20:47 son de Luciano. Un mismo navegador en la misma máquina no suma un "visitante" nuevo en el mismo período de sal, aunque el perfil sea nuevo.
 
 ### 2. Matriz de pageviews (spec `analytics-matrix.spec.ts`, ejecución de regresión final)
 
@@ -344,7 +229,7 @@ Contexto nuevo, UA de Chrome de escritorio único por ejecución. "Total" = fila
 
 Cada respuesta fue 200 con `sessionId` (aceptada, no `beep/boop`). No hubo duplicados ni filas extra durante la ventana de asentamiento de 2,5 s. Contrato aplicado: el portfolio es una página por idioma; la navegación entre secciones es solo de hash y por contrato (spec 4.9, `data-exclude-hash`) no cuenta como pageview. Umami 3.5.1 además ignora los cambios solo-hash en `popstate` (notas de la versión, #4787/#4788).
 
-Atrás/Adelante en Edge real (`probe-bfcache.mjs`, perfil nuevo, con ventana): `pageshow persisted=false` en las cuatro cargas (el HTML se sirve con `Cache-Control: no-cache`), y se enviaron exactamente 4 pageviews (`/`, `/en`, `/`, `/en`). Riesgo residual, no observado: si algún navegador restaurase la página desde la bfcache, el tracker 3.5.1 no escucha `pageshow` y esa restauración no contaría como pageview. Es comportamiento de Umami, no de la integración.
+Atrás/Adelante en Edge real (sonda puntual no versionada, perfil nuevo, con ventana): `pageshow persisted=false` en las cuatro cargas (el HTML se sirve con `Cache-Control: no-cache`), y se enviaron exactamente 4 pageviews (`/`, `/en`, `/`, `/en`). Riesgo residual, no observado: si algún navegador restaurase la página desde la bfcache, el tracker 3.5.1 no escucha `pageshow` y esa restauración no contaría como pageview. Es comportamiento de Umami, no de la integración.
 
 ### 3. Cuatro eventos con clics reales del UI
 
@@ -379,7 +264,7 @@ La prueba se hace **por sesión**: en el último payload de Realtime, las entrad
 
 ### 5. Analytics OFF (revalidación)
 
-`off-variants.sh` recreó solo `web` de `portfolio-v1-analytics` con cada variante. Ejecutó el test OFF de D2 y el nuevo test OFF de D3, que abre `/` y `/en#contact` y hace clic en los cuatro enlaces de evento, y al final restauró ON (`runtime-config.json` vuelve a tener `trackerUrl` y `websiteId`).
+Un script de arnés local recreó solo `web` del portfolio con cada variante. Ejecutó el test OFF de D2 y el nuevo test OFF de D3, que abre `/` y `/en#contact` y hace clic en los cuatro enlaces de evento, y al final restauró ON (`runtime-config.json` vuelve a tener `trackerUrl` y `websiteId`).
 
 | Variante | `/runtime-config.json` | `<script>` / `window.umami` | Peticiones a analytics (carga + 4 clics) | CSP sin el origen | Errores de consola | Filas nuevas | Resultado |
 |---|---|---|---|---|---|---|---|
@@ -391,36 +276,11 @@ La prueba se hace **por sesión**: en el último payload de Realtime, las entrad
 
 ### 6. Versión de Umami (fuentes oficiales)
 
-- GitHub `umami-software/umami`, `releases/latest`: **v3.5.1** (2026-12-02), no es prerelease. La anterior estable es v3.5.0 (2026-11-12). Consultado el 2026-12-10 vía `gh api`. La pila sigue fijada a `ghcr.io/umami-software/umami:3.5.1@sha256:3a7d6bc4…22a0` (sin `latest`).
-- Notas relevantes de v3.5.0 (el salto desde 3.4.x):
-  - `APP_SECRET` obligatorio y explícito, ya sin fallback a `DATABASE_URL` (el arnés lo define).
-  - Node ≥ 20.19.
-  - Migración PostgreSQL `27_add_error_tracking`.
-  - Desaparece `/api/config`.
-  - Obliga a cambiar la contraseña del admin sembrado.
-  - Error tracking opcional (`data-errors`, que no usamos).
-  - `window.umamiConfig`.
-  - Rotación de sal configurable (`SALT_ROTATION`, `ENABLE_CLIENT_SALT`).
-  - `TRUSTED_PROXIES`.
-- Notas relevantes de v3.5.1:
-  - Tracker: registra pageviews en Atrás/Adelante, ignora cambios solo-hash y conserva el referrer (#4787/#4788).
-  - Los clics en enlaces rastreados ya no esperan al colector.
-  - Los eventos personalizados cuentan para la duración de la visita, así que una visita de una página con evento ya no es rebote.
-  - Funnels: orden estricto. Goals/Funnels: vistas maximizadas con resumen de conversión.
-  - Componente de Board "Event properties".
-  - `IGNORE_ASN`.
-  - Next.js 16.4.6 y Node 22.23.5 (parche de seguridad).
-  - Sin migraciones nuevas.
-- Documentación oficial (`docs.umami.is`):
-  - Install: PostgreSQL mínimo v12.14; `DATABASE_URL` y `APP_SECRET` obligatorios; Node 20.19+.
-  - Tracker configuration: `data-do-not-track` "is not a comprehensive privacy or consent-management solution"; `data-domains` compara con `window.location.hostname`; el auto-tracking incluye "path change detection".
-  - Environment variables: "By default bots are excluded from statistics" (`DISABLE_BOT_CHECK`).
-- Verificado en la pila local:
-  - `package.json` del contenedor `3.5.1`, Node `v22.23.5`, PostgreSQL 17.12 (`healthy`).
-  - Última migración `27_add_error_tracking` aplicada.
-  - Login con la contraseña de scratch: 200. `admin`/`umami`: 401.
-  - Alta y baja de un sitio de prueba (`d3-upgrade-check`, dominio `example.invalid`) por API: 200/200; el sitio ya no está en la tabla `website`.
-  - `script.js` 200. Ingesta nueva confirmada (secciones 2 a 4).
+- GitHub `umami-software/umami`, `releases/latest`: **v3.5.1** (2026-12-02), no es prerelease; la anterior estable es v3.5.0 (2026-11-12). Consultado el 2026-12-10 vía `gh api`. La versión exacta que usa el proveedor la fija el repositorio de infraestructura, no este repositorio.
+- Notas de versión relevantes para el contrato del portfolio (v3.5.1): el tracker registra pageviews en Atrás/Adelante, ignora cambios solo-hash y conserva el referrer (#4787/#4788); los clics en enlaces rastreados ya no esperan al colector; los eventos personalizados cuentan para la duración de la visita; se obliga a cambiar la contraseña inicial del administrador. En v3.5.0, `APP_SECRET` pasa a ser obligatorio y explícito.
+- Documentación oficial (`docs.umami.is`): `data-do-not-track` "is not a comprehensive privacy or consent-management solution"; `data-domains` compara con `window.location.hostname`; el auto-tracking incluye "path change detection"; "By default bots are excluded from statistics" (`DISABLE_BOT_CHECK`).
+- Comprobado contra el proveedor local: `script.js` 200, ingesta nueva confirmada (secciones 2 a 4).
+
 
 ### 7. Tabla final
 
@@ -455,12 +315,17 @@ Totales en la base desechable al cerrar D3 (19:53 UTC): 182 filas en `website_ev
 
 Tras la ronda de correcciones 1 (20:18 UTC, incluye ejecuciones de D4 y las repeticiones de esta ronda): 350 filas. Son 244 pageviews (`/`: 85, `/en`: 159) y 106 eventos (`cv-download` 31, `email-click` 28, `github-click` 27, `linkedin-click` 20). `event_data` = 0. Sesiones: 17 `chrome` y 1 `edge-chromium` (12 pageviews + 1 evento).
 
-## Fase D5 (2026-12-10): configuración final y verificación
 
-Pila sin cambios (sin `down -v`). Configuración final por API y UI (scratch ignorado `.superpowers/umami-local/`), descrita en `docs/runbooks/UMAMI.md`: Goals con nombres en español, Board `Portfolio Overview` detallado (12 componentes), Dashboard personal (metrics bar, gráfico, 4 Goals, Realtime) y preferencias (`es-ES`, 24 h, Buenos Aires, 30 días).
-
-Preferencias: se guardan en `localStorage` del navegador (`umami.locale`, `umami.timezone`, `umami.timeFormat`, `umami.date-range`), no en el servidor. Se fijaron desde **Settings > Preferences** con Playwright y se verificó que el Dashboard y el Board abren en "Últimos 30 días", en español y con `timezone=America/Argentina/Buenos_Aires` en las peticiones. Zona horaria: `pageviews?unit=hour&timezone=America/Argentina/Buenos_Aires` agrupó 67/11/4/57/105/25 vistas en las horas 10, 11, 12, 16, 17 y 18; PostgreSQL (UTC) las tenía en 13, 14, 15, 19, 20 y 21: UTC−3 correcto. PostgreSQL sigue en UTC.
+## Fase D5 (2026-12-10): Goals y privacidad desde el lado del portfolio
 
 Goals con tráfico controlado (`pnpm e2e:umami`, 7 en verde, 2 OFF omitidos; variantes OFF 5/5): antes, `cv-download` 10, `email-click` 10, `linkedin-click` 10 y `github-click` 17 sesiones convertidas de 18; después, 11, 11, 11 y 19 de 20. Eventos en PostgreSQL pasaron de 31/28/20/27 a 34/32/22/30: `email-click` ×3 de la sesión del spec no sumó 3 conversiones. El spec `analytics-matrix.spec.ts` comprueba ahora, contra PostgreSQL, que `goals/<id>/stats` devuelve sesiones distintas y no eventos.
 
-Privacidad: tabla `share` con 0 filas, `shareId: null`, `GET /recorder` con `enabled: false`. `/runtime-config.json` mantiene `trackerUrl` y `websiteId`; el script del tracker no cambió. Las dos `Failed to fetch` del navegador del panel no se investigaron (probablemente la comprobación de versión externa, bloqueada por el mapeo de hosts del arnés).
+Privacidad: `/runtime-config.json` mantiene `trackerUrl` y `websiteId`; el script del tracker no cambió. La configuración del sitio, de los Goals, del Dashboard y del Board en Umami se documenta en el repositorio privado de infraestructura, no aquí.
+
+## Reconstrucción del proveedor (2026-12-10)
+
+El proveedor local se reconstruyó desde cero desde un clon limpio del repositorio privado de infraestructura, con una base nueva y un Website ID nuevo, y el portfolio en modo producción local se reconectó a él solo por las variables `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID`. Resultados con los mismos specs, sin cambios en ellos:
+
+- `pnpm e2e:umami` (ON): 7 en verde, 2 omitidos (los dos tests OFF). Hostname registrado solo `lucianogonzalez.dev`; `event_data` 0 filas; 0 cookies; cada Goal con 1 conversión por clic real.
+- `UMAMI_E2E_MODE=off pnpm e2e:umami`: 4 variantes (sin variables, solo URL, UUID nulo, UUID inválido), cada una 2 en verde, `/runtime-config.json` = `200 {}`; ON restaurado después.
+
