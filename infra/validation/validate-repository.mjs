@@ -368,6 +368,7 @@ assert.equal(
   2,
   'Both the present and the absent runtime configuration must be no-store',
 );
+assert.match(webRuntimeCaddy, /handle \/media\/\*\s*\{\s*header Cache-Control "public, max-age=86400"/, 'Scroll media must carry a moderate Cache-Control (A-1)');
 assert.match(webRuntimeCaddy, /status 404/, 'Missing frontend files must return a real 404');
 
 // The materialization never writes a partial configuration and never bakes the

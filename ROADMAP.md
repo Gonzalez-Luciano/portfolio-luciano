@@ -591,7 +591,7 @@ Spec: `docs/superpowers/specs/2026-09-14-phase-6-cinematic-scroll-design.md`.
 - [x] Pista de 500vh, escena sticky, video, canvas y overlay.
 - [x] Tres secciones secuenciales, stagger y navbar con cambio de color.
 - [x] Hamburguesa y overlay de menú móvil.
-- [x] `useVideoScrub`: lerp, banco de frames WebCodecs/mp4box, LRU, reintento por software, watchdog y fallback a `currentTime`.
+- [x] `useVideoScrub`: lerp, banco de frames WebCodecs/mp4box, LRU, reintento por software, watchdog y fallback a `currentTime`. (v1.0.0: banco de frames desactivado con `FRAME_BANK_ENABLED = false`; la escena usa solo `currentTime`; reactivación correcta diferida a v1.0.1.)
 - [x] Front Next.js de Fase 5 eliminado; la escena es el front en `web/` (`/`, `/es`, `/en`).
 - [x] Contenido desde la API pública (Profile, Site, Technologies) con validación en runtime.
 - [x] Campos opcionales de Profile `statement_*` y `closing_*` en Filament y en la API.

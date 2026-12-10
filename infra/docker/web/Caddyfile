@@ -37,6 +37,14 @@
 		file_server
 	}
 
+	# Scroll media (MP4 / poster) keeps stable, NON-hashed filenames (versioned by
+	# name, e.g. ...-v4.mp4), so it gets a moderate cache instead of immutable.
+	# Previously it had only ETag/Last-Modified and no Cache-Control (A-1).
+	handle /media/* {
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
 	# Localized shells must be revalidated so a redeployed digest is picked up.
 	# /404.html is included because the gateway rewrites unknown frontend paths to
 	# it, so it is served as a regular file (status is set by the gateway).

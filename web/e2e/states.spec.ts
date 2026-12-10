@@ -455,14 +455,21 @@ for (const { locale, path } of LOCALES) {
     test.describe('motion allowed (control for reduced motion)', () => {
       test.use({ reducedMotion: 'no-preference' })
 
-      test('the frame bank is built when the engine has WebCodecs', async ({ page }) => {
+      test('the WebCodecs frame bank is disabled: no VideoDecoder and a single MP4 request (A-1)', async ({ page }) => {
+        const mp4Requests: string[] = []
+        page.on('request', (request) => {
+          if (new URL(request.url()).pathname.endsWith('.mp4')) mp4Requests.push(request.url())
+        })
         await mockApi(page, 'full')
         await spyOnVideoDecoder(page)
         await page.goto(path)
         await expectContentReady(page, locale)
-        test.skip(!(await page.evaluate(() => 'VideoDecoder' in window)), 'engine without WebCodecs VideoDecoder: the scene uses currentTime')
+        await page.waitForLoadState('networkidle')
 
-        await expect.poll(() => videoDecoders(page)).toBeGreaterThan(0)
+        expect(await videoDecoders(page)).toBe(0)
+        await expect(page.locator('canvas').first()).toHaveCSS('opacity', '0')
+        // Only the <video> element fetches the MP4; the old bank path re-fetched it a second time.
+        expect(mp4Requests).toHaveLength(1)
       })
     })
 
@@ -482,8 +489,8 @@ for (const { locale, path } of LOCALES) {
         await expect(page.getByRole('heading', { level: 2, name: closing })).toBeAttached()
 
         // The WebCodecs frame bank is never built with reduced motion (currentTime path only): no
-        // VideoDecoder is constructed even after the video had every chance to load. The control
-        // test below proves the spy sees a decoder when motion is allowed.
+        // VideoDecoder is constructed even after the video had every chance to load. The
+        // motion-allowed test above asserts the same while the bank is disabled in v1.0.0.
         await page.waitForLoadState('networkidle')
         expect(await videoDecoders(page)).toBe(0)
         await expect(page.locator('canvas').first()).toHaveCSS('opacity', '0')

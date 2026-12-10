@@ -12,7 +12,7 @@ import { expect, test } from './fixtures/test'
  * `useVideoScrub.ts` (the scroll progress is React state and not exposed in the DOM):
  *  - beat state: the inline `opacity` of the three `#top section[aria-hidden]` beats (pure function of progress);
  *  - nav tone: `header nav` carries `text-scene-light` from progress 0.70 (navLightText);
- *  - frame: on engines that build the WebCodecs frame bank the `<canvas>` (pixel hash of its backing store);
+ *  - frame: (the WebCodecs frame bank is disabled in v1.0.0, so the `fallback` path is the one in use; the `bank` branch is kept for v1.0.1) the `<canvas>` (pixel hash of its backing store);
  *    otherwise the hook drives `video.currentTime`, which is read directly.
  * Per-engine limits are recorded in docs/testing/V1_QA_MATRIX.md.
  */
@@ -132,20 +132,6 @@ async function frameState(page: Page): Promise<{ path: 'bank' | 'fallback'; hash
   })
 }
 
-/**
- * Gives the WebCodecs frame bank time to go live (canvas opacity 1) on engines that expose `VideoDecoder`; on the
- * others, or when the bank reverts to the `currentTime` path, it returns after the timeout and the test proceeds on
- * the fallback observable.
- */
-async function waitForBankOrFallback(page: Page) {
-  if (!(await page.evaluate(() => 'VideoDecoder' in window))) return
-  await page
-    .waitForFunction(() => Number(getComputedStyle(document.querySelector('#top canvas') as HTMLCanvasElement).opacity) > 0.5, undefined, {
-      timeout: 6000,
-    })
-    .catch(() => undefined)
-}
-
 /** Waits until the frame observable stops changing for ~400 ms (the lerp has converged). */
 async function settledFrame(page: Page) {
   let previous = ''
@@ -244,8 +230,9 @@ test.describe('fast scroll', () => {
 
   test('after a burst of programmatic scrolls (bottom, top, bottom, top, mid, top) the final frame matches the top position', async ({ page }, info) => {
     await openScene(page)
-    await waitForBankOrFallback(page)
     const initial = await settledFrame(page)
+    // v1.0.0: the WebCodecs frame bank is disabled (A-1); the scene is always the currentTime path.
+    expect(initial.path).toBe('fallback')
 
     await scrollSceneTo(page, 1)
     await expect.poll(() => beatOpacity(page, 2)).toBe(1)
@@ -279,7 +266,6 @@ test.describe('fast scroll', () => {
 
   test('mouse wheel with large deltas down, then up, ends in the matching state', async ({ page }) => {
     await openScene(page)
-    await waitForBankOrFallback(page)
     await page.mouse.move(200, 300)
     const initial = await settledFrame(page)
     const started = Date.now()

@@ -439,6 +439,8 @@ no_identity_header "cv headers"    /cv/luciano-gonzalez-es.pdf
 echo "-- scroll media --"
 status  "scroll video v4"           /media/scroll/ink-tree-network-v4.mp4         200
 status  "scroll poster v4"          /media/scroll/ink-tree-network-v4-poster.webp 200
+header  "scroll video cache-control"  /media/scroll/ink-tree-network-v4.mp4 'Cache-Control: public, max-age=86400'
+header  "scroll poster cache-control" /media/scroll/ink-tree-network-v4-poster.webp 'Cache-Control: public, max-age=86400'
 
 echo
 echo "passed: ${PASS}  failed: ${FAIL}"

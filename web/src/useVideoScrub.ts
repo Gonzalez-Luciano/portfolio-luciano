@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import MP4Box, { type MP4ArrayBuffer, type MP4File, type MP4Sample, type MP4VideoTrack } from 'mp4box'
+import type MP4BoxModule from 'mp4box'
+import type { MP4ArrayBuffer, MP4File, MP4Sample, MP4VideoTrack } from 'mp4box'
 import { blendFrames, clampProgress, stepTowards } from '@/lib/scrub-math'
 
 const LERP_TAU = 8
@@ -8,11 +9,27 @@ const LRU_MAX = 24
 const LEAD = 24
 const WATCHDOG = 60000
 
+type MP4BoxApi = typeof MP4BoxModule
+
+/**
+ * v1.0.0 DISABLES the WebCodecs frame bank. The scene is driven only by `video.currentTime` scrubbing (the
+ * approved visual). Reasons (docs/testing/V1_ERROR_REPORT.md, A-1): `buildFrameBank` never calls
+ * `decoder.configure(config)`, so decoding always threw and the scene already fell back to `currentTime`; and the
+ * bank path re-fetched the whole MP4 a second time for nothing. Re-enabling it needs the missing `configure()` plus a
+ * full visual/memory validation: DEFERRED to v1.0.1. mp4box is only loaded (dynamic import) if this flag is on.
+ */
+export const FRAME_BANK_ENABLED = false
+
+/** Whether the frame bank (second MP4 fetch, mp4box, `VideoDecoder`) may start at all. */
+export function shouldStartFrameBank(reducedMotion: boolean, hasVideoDecoder: boolean): boolean {
+  return FRAME_BANK_ENABLED && !reducedMotion && hasVideoDecoder
+}
+
 type BankFrame = { ts: number; blob: Blob }
 
 type Demuxed = { file: MP4File; track: MP4VideoTrack; samples: MP4Sample[] }
 
-function demux(buffer: ArrayBuffer): Demuxed {
+function demux(MP4Box: MP4BoxApi, buffer: ArrayBuffer): Demuxed {
   const file = MP4Box.createFile()
   const samples: MP4Sample[] = []
   let track: MP4VideoTrack | undefined
@@ -40,7 +57,7 @@ function demux(buffer: ArrayBuffer): Demuxed {
   return { file, track, samples }
 }
 
-function codecDescription(file: MP4File, trackId: number): Uint8Array | undefined {
+function codecDescription(MP4Box: MP4BoxApi, file: MP4File, trackId: number): Uint8Array | undefined {
   const trak = file.getTrackById(trackId)
   for (const entry of trak.mdia.minf.stbl.stsd.entries) {
     const box = entry.avcC ?? entry.hvcC ?? entry.vpcC ?? entry.av1C
@@ -62,14 +79,15 @@ async function buildFrameBank(
   signal: AbortSignal,
   onDuration: (seconds: number) => void,
 ): Promise<BankFrame[]> {
-  const { file, track, samples } = demux(buffer)
+  const MP4Box = (await import('mp4box')).default
+  const { file, track, samples } = demux(MP4Box, buffer)
   onDuration(track.duration / track.timescale)
 
   const config: VideoDecoderConfig = {
     codec: track.codec,
     codedWidth: track.video.width,
     codedHeight: track.video.height,
-    description: codecDescription(file, track.id),
+    description: codecDescription(MP4Box, file, track.id),
     hardwareAcceleration,
   }
   const support = await VideoDecoder.isConfigSupported(config)
@@ -274,7 +292,7 @@ export function useVideoScrub(videoSrc: string, toVideoProgress: (p: number) => 
 
     const startBank = async () => {
       if (disposed || building || ready || reverted) return
-      if (reducedMotion.matches || typeof VideoDecoder === 'undefined') return
+      if (!shouldStartFrameBank(reducedMotion.matches, typeof VideoDecoder !== 'undefined')) return
       building = true
       watchdogId = window.setTimeout(revert, WATCHDOG)
 
