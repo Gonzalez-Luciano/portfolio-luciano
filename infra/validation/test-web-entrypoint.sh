@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the REAL infra/docker/web/entrypoint.sh against environment cases and
 # checks the analytics origin, the derived Content-Security-Policy and the
-# presence of /runtime-config.json. No Docker needed: the entrypoint is executed
+# content of /runtime-config.json (`{}` when analytics is off, never absent). No Docker needed: the entrypoint is executed
 # with PORTFOLIO_WEB_ROOT pointing at a throwaway directory and `exec`s a probe
 # that prints the environment it hands to the web server.
 #
@@ -22,13 +22,22 @@ trap 'rm -rf "$sandbox"' EXIT
 # run_case <name> <tracker-url> <website-id> <expected-origin> <expect-config yes|no>
 run_case() {
     local name="$1" url="$2" id="$3" want_origin="$4" want_config="$5"
-    local www="${sandbox}/www" out origin csp config=no ok=1
+    local www="${sandbox}/www" out origin csp content config=missing ok=1
     rm -rf "$www" && mkdir -p "$www"
     out="$(env -i PATH="$PATH" PORTFOLIO_WEB_ROOT="$www" UMAMI_TRACKER_URL="$url" UMAMI_WEBSITE_ID="$id" \
         sh "$ENTRYPOINT" sh -c 'printf "%s\n%s\n" "$PORTFOLIO_CSP_ANALYTICS_ORIGIN" "$PORTFOLIO_CSP"' 2>/dev/null)"
     origin="$(printf '%s\n' "$out" | sed -n 1p)"
     csp="$(printf '%s\n' "$out" | sed -n 2p)"
-    [ -f "${www}/runtime-config.json" ] && config=yes
+    # Analytics OFF must still materialize the file as exactly `{}` (served as a
+    # 200, not a 404); ON must carry the umami entry. Anything else is a failure.
+    if [ -f "${www}/runtime-config.json" ]; then
+        content="$(cat "${www}/runtime-config.json")"
+        if [ "$content" = "{}" ]; then config=no
+        elif [ "$content" = "{\"umami\":{\"trackerUrl\":\"${url}\",\"websiteId\":\"${id}\"}}" ]; then config=yes
+        else config=invalid; fi
+    else
+        config=missing
+    fi
     [ "$origin" = "$want_origin" ] || ok=0
     [ "$config" = "$want_config" ] || ok=0
     local expected_csp="default-src 'self'; script-src 'self'${want_origin:+ $want_origin}; connect-src 'self'${want_origin:+ $want_origin}; img-src 'self' data:; font-src 'self'; media-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"

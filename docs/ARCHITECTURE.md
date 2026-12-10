@@ -257,8 +257,10 @@ contenido administrado; sus metadatos SEO estáticos sí son correctos antes de
 JavaScript.
 
 La configuración pública opcional `/runtime-config.json` se carga sin bloquear
-la aplicación, se valida como `unknown` y siempre usa `no-store`. Si falta,
-falla su red, tiene JSON/esquema inválido o el script externo falla, la
+la aplicación, se valida como `unknown` y siempre usa `no-store`. Con la
+analítica apagada el runtime responde `200` con el cuerpo `{}` (nunca `404`, para
+no ensuciar la consola del navegador); el cliente trata cualquier documento sin
+una entrada `umami` completa como `OFF`. Si falla su red, tiene JSON/esquema inválido o el script externo falla, la
 analítica queda terminalmente `OFF` sin afectar navegación ni contenido. Con
 una configuración válida, el front carga una sola vez el tracker de Umami y
 solo expone los cuatro eventos fijos sin propiedades. Umami es un servicio

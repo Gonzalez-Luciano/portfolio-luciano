@@ -24,7 +24,8 @@
 	}
 
 	# Runtime configuration is materialized by the entrypoint from public
-	# environment values. Present or absent, it is never cacheable.
+	# environment values. It always exists: `{}` when analytics is OFF, the
+	# umami entry when ON. Either way it is a 200 and never cacheable.
 	handle /runtime-config.json {
 		header Cache-Control "no-store"
 		header X-Robots-Tag "noindex, nofollow"
@@ -65,8 +66,8 @@
 	handle_errors {
 		header X-Robots-Tag "noindex, nofollow"
 
-		# A missing runtime configuration is an intentional 404 and keeps the
-		# same no-store contract as a present one.
+		# Defensive only: the entrypoint always writes the file, so this is reached
+		# only if it was removed by hand. It keeps the no-store contract.
 		@runtimeConfig path /runtime-config.json
 		handle @runtimeConfig {
 			header Cache-Control "no-store"

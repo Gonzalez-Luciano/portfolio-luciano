@@ -91,7 +91,7 @@
 		reverse_proxy web:8080
 	}
 
-	# The web runtime owns whether runtime configuration exists; it is never
+	# The web runtime answers it (200 `{}` when analytics is off); it is never
 	# cacheable or indexable. `>` replaces the upstream value instead of
 	# appending to it, so the response carries exactly one of each header.
 	handle /runtime-config.json {

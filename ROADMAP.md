@@ -1095,7 +1095,7 @@ No se fijan antes de inspeccionar la implementación real; se registran cuando s
 - [x] Definir restart policies apropiadas.
 - [x] Definir healthchecks reales por servicio.
 - [x] Definir la configuración productiva sin secretos embebidos; los secretos quedan fuera de Git y fuera de las imágenes.
-- [x] Materializar opcionalmente `/runtime-config.json` en el runtime productivo desde valores públicos de entorno, con `Cache-Control: no-store` tanto para su `200` como para su `404` intencional; el mismo digest de imagen debe poder reconfigurarse sin rebuild, tag ni release nuevos.
+- [x] Materializar opcionalmente `/runtime-config.json` en el runtime productivo desde valores públicos de entorno, con `Cache-Control: no-store`; con la analítica apagada responde `200` con `{}` (P-1, sustituye al `404` original); el mismo digest de imagen debe poder reconfigurarse sin rebuild, tag ni release nuevos.
 - [x] Verificar que ninguna imagen contiene `.env`, claves, tokens, passwords, secretos ni artefactos temporales innecesarios.
 - [x] Verificar que ni `compose.production.yaml` ni las imágenes contienen rutas `/srv`, configuración de Cloudflare, del Caddy global ni del host.
 

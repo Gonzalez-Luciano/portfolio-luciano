@@ -114,7 +114,7 @@ Medición adicional sobre la runtime real con contenido (fase 2), Chromium 1280x
 | 4x | 292 | 16,7 ms | 16,8 ms | 16,8 ms | 16,8 ms | 0 | 0 / 0 ms | 5,3 a 6,4 MB | 21 / 5 153 521 |
 
 El heap no es concluyente (el recolector de basura se ejecuta entre medidas; en 1x incluso baja): no se observa crecimiento sostenido, pero una sola muestra no prueba ausencia de fugas. La suma de recursos de `getEntriesByType('resource')` incluye los dos pedidos del MP4 (2 328 548 B cada uno en esa vista).
-El 404 de consola es `/runtime-config.json` (analítica apagada, comportamiento esperado).
+Al momento de esta medición, el 404 de consola era `/runtime-config.json` (analítica apagada). Desde P-1 (F4) ese pedido responde `200` con `{}` y la consola queda sin errores.
 
 ### Build y tamaño de imágenes
 

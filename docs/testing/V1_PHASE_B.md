@@ -52,7 +52,7 @@ Todas las cabeceras aparecen exactamente una vez. No hay HSTS (lo gestiona el Ca
 | `/cv/luciano-gonzalez-es.pdf` | 200 | ninguna | `Content-Type: application/pdf`; `Content-Disposition: attachment`; `Cache-Control: no-store, private`; `X-Ratelimit-Limit: 30` |
 | ruta inexistente | 404 | igual que `/` | `X-Robots-Tag: noindex, nofollow`; `Server: Caddy` |
 | `/es` | 308 | ninguna | `Location: /` |
-| `/runtime-config.json` | 404 (analítica OFF) | ninguna | `Cache-Control: no-store`; `X-Robots-Tag: noindex, nofollow` |
+| `/runtime-config.json` | 404 (analítica OFF) al momento de esta fase; desde P-1 (F4): 200 con cuerpo `{}` | ninguna | `Cache-Control: no-store`; `X-Robots-Tag: noindex, nofollow` |
 
 Confirmado: la CSP de los documentos frontend no contiene `unsafe-inline` ni `unsafe-eval`, y con la analítica desactivada no admite ningún origen de terceros. La CSP de administración solo declara `frame-ancestors`, `object-src` y `base-uri`.
 

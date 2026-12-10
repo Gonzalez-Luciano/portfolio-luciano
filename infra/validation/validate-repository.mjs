@@ -360,7 +360,7 @@ assert.doesNotMatch(productionCaddy, /^\s*(?:header\s+)?>?Strict-Transport-Secur
 assert.match(productionCaddy, /^\t@backendPublic path[^\n]*\/cv\/\*/m, 'The public backend matcher must cover /cv/*');
 
 // The static web runtime keeps the same runtime-config contract the Vite dev
-// server enforces: never cacheable, present or absent.
+// server enforces: always a 200 (`{}` when analytics is off), never cacheable.
 const webRuntimeCaddy = read('infra/docker/web/Caddyfile');
 assert.match(webRuntimeCaddy, /handle \/runtime-config\.json/);
 assert.equal(
@@ -368,6 +368,11 @@ assert.equal(
   2,
   'Both the present and the absent runtime configuration must be no-store',
 );
+const webEntrypointOff = read('infra/docker/web/entrypoint.sh');
+assert.match(webEntrypointOff, /printf '\{\}\\n'/, 'Analytics OFF must write the empty object {} (P-1)');
+assert.doesNotMatch(webEntrypointOff, /rm -f "\$target"/, 'Analytics OFF must not remove runtime-config.json (P-1)');
+assert.match(runtimeConfigPlugin, /statusCode = 200/, 'The dev server must answer 200 {} when analytics is off (P-1)');
+assert.doesNotMatch(runtimeConfigPlugin, /existsSync\(resolve\(server\.config\.publicDir, 'runtime-config\.json'\)\)\) \{\s*response\.statusCode = 404/, 'The dev server must not 404 runtime-config.json (P-1)');
 assert.match(webRuntimeCaddy, /handle \/media\/\*\s*\{\s*header Cache-Control "public, max-age=86400"/, 'Scroll media must carry a moderate Cache-Control (A-1)');
 assert.match(webRuntimeCaddy, /status 404/, 'Missing frontend files must return a real 404');
 
@@ -376,7 +381,7 @@ assert.match(webRuntimeCaddy, /status 404/, 'Missing frontend files must return 
 const webEntrypoint = read('infra/docker/web/entrypoint.sh');
 assert.match(webEntrypoint, /UMAMI_TRACKER_URL/);
 assert.match(webEntrypoint, /UMAMI_WEBSITE_ID/);
-assert.match(webEntrypoint, /rm -f "\$target"/, 'An incomplete configuration must remove the file');
+assert.match(webEntrypoint, /analytics_off\(\) \{[\s\S]*?printf '\{\}/, 'An incomplete configuration must write the empty object {}');
 assert.match(webEntrypoint, /mv "\$temporary" "\$target"/, 'The configuration must be written atomically');
 
 // Frontend CSP: built by the entrypoint, read at runtime by the web server, set

@@ -4,9 +4,9 @@ import { expect, test } from './fixtures'
 
 /**
  * Public site against the real production runtime (gateway + web runtime + API + synthetic
- * content). No request is mocked. The only allowed console failure is the analytics-off
- * `/runtime-config.json` 404 (see ./fixtures); a 404 document navigation logs nothing, so anything
- * else is a real defect.
+ * content). No request is mocked. No console error is allow-listed: with analytics off
+ * `/runtime-config.json` is a 200 `{}` (P-1), and a 404 document navigation logs nothing, so any
+ * console error or failed request is a real defect.
  */
 
 const LOCALES: readonly { locale: Locale; path: string; projectTitle: string }[] = [
@@ -197,11 +197,30 @@ test.describe('redirects, 404 and operational paths', () => {
     expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toMatch(/umami|runtime-config/i)
   })
 
-  test('/runtime-config.json is 404 and no-store while analytics is off', async ({ request }) => {
+  test('/runtime-config.json is 200 {} and no-store while analytics is off', async ({ request }) => {
     const response = await request.get('/runtime-config.json')
-    expect(response.status()).toBe(404)
+    expect(response.status()).toBe(200)
+    expect(response.headers()['content-type']).toContain('application/json')
     expect(response.headers()['cache-control']).toBe('no-store')
     expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow')
+    expect(await response.json()).toEqual({})
+  })
+
+  test('a disabled-analytics page load has no failed request and no console error', async ({ page }) => {
+    const failed: string[] = []
+    page.on('requestfailed', (request) => failed.push(`${request.url()} ${request.failure()?.errorText}`))
+    page.on('response', (response) => {
+      if (response.status() >= 400) failed.push(`${response.url()} ${response.status()}`)
+    })
+
+    const configResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/runtime-config.json')
+    await page.goto('/')
+    expect((await configResponse).status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+
+    expect(failed, 'failed requests (4xx/5xx or network errors)').toEqual([])
+    // Console errors fail the test through the shared guard fixture (nothing is allow-listed).
   })
 
   test('/sitemap.xml and /robots.txt are the real SEO files, not the SPA fallback', async ({ request }) => {

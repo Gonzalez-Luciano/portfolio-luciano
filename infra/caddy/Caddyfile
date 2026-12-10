@@ -61,7 +61,7 @@
 		reverse_proxy web:5173
 	}
 
-	# Vite owns whether runtime configuration exists; it is never cacheable or indexable.
+	# Vite answers it (200 `{}` when analytics is off); it is never cacheable or indexable.
 	handle /runtime-config.json {
 		header Cache-Control "no-store"
 		header X-Robots-Tag "noindex, nofollow"

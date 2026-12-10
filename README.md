@@ -350,7 +350,7 @@ Solo el gateway publica un puerto, sobre loopback. MySQL no es alcanzable desde 
 
 Backup y restore de los datos de aplicación (MySQL y media): `infra/backup/backup.sh` y `infra/backup/restore.sh`, probados de punta a punta con `infra/validation/backup-restore-test.sh` (proyectos desechables `portfolio-v1-bkp-a`/`-b`, puerto 28000). Ver `docs/DEPLOYMENT.md` y `docs/testing/V1_BACKUP_RESTORE.md`.
 
-La analítica opcional se activa fijando `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` y reiniciando el contenedor `web`: la imagen y su digest no cambian. Si falta cualquiera de los dos, o son inválidos, la analítica queda OFF y `/runtime-config.json` responde `404`; en ambos casos con `Cache-Control: no-store`.
+La analítica opcional se activa fijando `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` y reiniciando el contenedor `web`: la imagen y su digest no cambian. Si falta cualquiera de los dos, o son inválidos, la analítica queda OFF y `/runtime-config.json` responde `200` con el cuerpo `{}`; en ambos casos con `Cache-Control: no-store`.
 
 ## Contexto de producción
 

@@ -293,8 +293,10 @@ status  "missing media"             /media/does-not-exist.mp4 404
 status  "development path is gone"  /src/main.tsx             404
 
 echo "-- runtime configuration --"
-# Present or absent, this endpoint is never cacheable. A 404 is the intentional
-# analytics-OFF state, not a failure.
+# Analytics OFF is a 200 with body {} (never a 404, so the browser console stays
+# clean); ON carries the umami entry. Either way it is never cacheable.
+status  "runtime-config is 200"     /runtime-config.json      200
+header  "runtime-config json"       /runtime-config.json      'Content-Type: application/json'
 header  "runtime-config no-store"   /runtime-config.json      'Cache-Control: no-store'
 header  "runtime-config noindex"    /runtime-config.json      'X-Robots-Tag: noindex, nofollow'
 
@@ -357,13 +359,14 @@ header_absent "api has no csp"          /api/v1      'Content-Security-Policy'
 
 echo "-- frontend content security policy --"
 # Analytics may be ON when this script runs against an analytics runtime, so the
-# third-party origin is only forbidden when /runtime-config.json is absent.
-analytics_state="$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/runtime-config.json")"
+# third-party origin is only forbidden when /runtime-config.json is the empty
+# object {} (analytics off).
+analytics_state="$(curl -s "${BASE}/runtime-config.json" | tr -d '[:space:]')"
 FRONTEND_CSP_RE="^default-src 'self'; script-src 'self'( https?://[A-Za-z0-9.:-]+)?; connect-src 'self'( https?://[A-Za-z0-9.:-]+)?; img-src 'self' data:; font-src 'self'; media-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'$"
 for p in / /en /does-not-exist-xyz; do
     header_matches "frontend csp shape"    "$p" 'Content-Security-Policy' "$FRONTEND_CSP_RE"
     header_lacks   "frontend csp no unsafe" "$p" 'Content-Security-Policy' "unsafe-inline|unsafe-eval"
-    if [ "$analytics_state" = "404" ]; then
+    if [ "$analytics_state" = "{}" ]; then
         header_lacks "frontend csp no third party (analytics off)" "$p" 'Content-Security-Policy' "https?://"
     fi
 done

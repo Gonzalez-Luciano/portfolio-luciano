@@ -412,9 +412,9 @@ El entrypoint del API prepara directorios y permisos de `storage/` y `bootstrap/
 - Configuración productiva sin secretos embebidos; sin rutas `/srv`, configuración de Cloudflare ni del Caddy global.
 - Almacén de caché con `LockProvider` (ver "Requisitos del almacén de caché").
 - Materialización futura y atómica de la configuración pública opcional
-  `/runtime-config.json` a partir de valores de runtime. Tanto el `200` de una
-  configuración existente como el `404` intencional cuando falte deben llevar
-  `Cache-Control: no-store`. Valores ausentes o parciales dejan la analítica
+  `/runtime-config.json` a partir de valores de runtime. Con la analítica
+  apagada el archivo contiene `{}` y se sirve como `200` `application/json`
+  (nunca `404`); ambos estados llevan `Cache-Control: no-store`. Valores ausentes o parciales dejan la analítica
   inequívocamente `OFF` y no afectan health.
 - La materialización debe permitir cambiar la configuración de runtime con la
   misma imagen y digest del frontend, sin recompilar Vite, crear un tag ni
@@ -437,9 +437,9 @@ vacía. Evidencia resumida:
 | `portfolio:import-initial-content` (segunda ejecución) | rechazada, sin cambios |
 | Bootstrap administrativo interactivo en la imagen productiva | prompts operativos; completarlo requiere TTY real del operador |
 | Smoke `infra/validation/smoke-production.sh` | 40/40 PASS |
-| `runtime-config.json` OFF | `404` + `Cache-Control: no-store` |
+| `runtime-config.json` OFF | `404` + `Cache-Control: no-store` (contrato histórico de esta verificación; desde v1.0.0 (P-1) es `200` con cuerpo `{}` + `no-store`) |
 | `runtime-config.json` ON (mismo image id, sin rebuild) | `200` + `no-store` + JSON válido |
-| Configuración parcial/inválida/nil-UUID | siempre `404` (analítica OFF) |
+| Configuración parcial/inválida/nil-UUID | analítica OFF (en esta verificación `404`; desde v1.0.0 (P-1) `200` con `{}`) |
 | Persistencia tras `restart` | PASS |
 | Persistencia tras `down` + `up` (recreate) | PASS, smoke 40/40 de nuevo |
 | MySQL alcanzable desde el host | NO (sin port binding) |
@@ -775,8 +775,8 @@ Cuando operaciones tenga el Website ID y la URL del tracker de su instancia
 Umami independiente, basta con fijar `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` y
 reiniciar el contenedor `web`. **No se reconstruye la imagen, no cambia el
 digest y no se crea otra release.** Si falta cualquiera de los dos valores, o
-son inválidos, la analítica queda OFF y `/runtime-config.json` responde `404`;
-en ambos estados el header es `Cache-Control: no-store`.
+son inválidos, la analítica queda OFF y `/runtime-config.json` responde `200` con
+el cuerpo `{}` (no `404`); en ambos estados el header es `Cache-Control: no-store`.
 
 ### Limitaciones conocidas de esta release
 

@@ -41,7 +41,7 @@ services:
       context: .
       dockerfile: infra/docker/web/Dockerfile
     # Public, non-secret analytics configuration. Both values must be present
-    # and valid or analytics stays OFF and /runtime-config.json is a 404.
+    # and valid or analytics stays OFF and /runtime-config.json is a 200 `{}`.
     # Changing them restarts the container; it never rebuilds the image, so the
     # same digest serves every configuration.
     environment:

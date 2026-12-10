@@ -51,6 +51,21 @@ describe('runtime analytics configuration', () => {
     await expect(loadRuntimeConfig(vi.fn(factory) as unknown as typeof fetch)).resolves.toBeNull()
   })
 
+  it('treats the analytics-off document {} as off without any error', async () => {
+    expect(parseRuntimeConfig({})).toBeNull()
+    expect(parseRuntimeConfig({ umami: {} })).toBeNull()
+    expect(parseRuntimeConfig({ other: { trackerUrl: validConfig.umami.trackerUrl } })).toBeNull()
+    expect(parseRuntimeConfig(null)).toBeNull()
+    expect(parseRuntimeConfig([])).toBeNull()
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
+    await expect(loadRuntimeConfig(fetcher as unknown as typeof fetch)).resolves.toBeNull()
+    await expect(createAnalyticsBootstrap({ loadConfig: () => loadRuntimeConfig(fetcher as unknown as typeof fetch), mountTracker: vi.fn() })()).resolves.toBe('off')
+    expect(consoleError).not.toHaveBeenCalled()
+    consoleError.mockRestore()
+  })
+
   it('uses the exact privacy-preserving tracker attributes', () => {
     expect(trackerAttributes(validConfig.umami)).toEqual({
       'data-website-id': validConfig.umami.websiteId,

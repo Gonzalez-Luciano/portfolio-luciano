@@ -7,8 +7,10 @@
 # never baked into the Vite build. They are public values, not secrets.
 #
 # Analytics is unambiguously OFF unless BOTH values are present and valid:
-# a partial or malformed configuration removes the file, which the static
-# runtime then serves as an intentional 404 with Cache-Control: no-store.
+# a partial or malformed configuration writes the empty object `{}`, which the
+# static runtime serves as 200 application/json with Cache-Control: no-store
+# (never a 404, so the browser console stays clean). The client treats any
+# document without a complete `umami` entry as analytics OFF.
 set -eu
 
 # PORTFOLIO_WEB_ROOT exists so infra/validation/test-web-entrypoint.sh can run
@@ -55,7 +57,9 @@ port_out_of_range() {
 
 analytics_off() {
     csp_origin=""
-    rm -f "$target"
+    temporary="${target}.tmp"
+    printf '{}\n' >"$temporary"
+    mv "$temporary" "$target"
     echo "portfolio-web: analytics OFF ($1)" >&2
 }
 
