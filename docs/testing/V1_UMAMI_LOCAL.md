@@ -273,10 +273,10 @@ Pila sin cambios (sin `down -v`, sin borrar datos). Las ejecuciones de D3 usan s
 
 El pageview del primer acceso quedó guardado **10 minutos y 23 segundos antes** del primer clic. El panel ya podía mostrarlo; simplemente no volvió a pedir los datos.
 
-**Evidencia 2: primer acceso real con Microsoft Edge 158, perfil nuevo** (`probe-initial.mjs`: `launchPersistentContext` con `channel: 'msedge'` y un directorio de perfil temporal vacío, con ventana; tiempos relativos al inicio de la sonda):
+**Evidencia 2: primer acceso real con Microsoft Edge 158, perfil nuevo** (`probe-initial.mjs`: `launchPersistentContext` con `channel: 'msedge'` y un directorio de perfil temporal vacío, con ventana). Hay **dos relojes**: la línea `in-page` usa `performance.now()` de la página, relativo al inicio de *esa* navegación; las líneas `+N ms` son tiempo de pared de Node desde el arranque de la sonda, que incluye lanzar Edge (unos 300 ms antes de que empiece la navegación). Por eso el `<script>` aparece en 257 ms (página) y `script.js` en +635 ms (sonda): es el mismo instante medido con dos orígenes distintos.
 
 ```text
-in-page: readyState loading 53 ms -> interactive 181 ms -> complete 188 ms; <script> del tracker insertado 257 ms (readyState=complete)
+in-page (performance.now, desde la navegación): readyState loading 53 ms -> interactive 181 ms -> complete 188 ms; <script> del tracker insertado 257 ms (readyState=complete)
 +565 ms REQ  GET  lucianogonzalez.dev:8443/runtime-config.json
 +593 ms RESP 200 runtime-config.json
 +635 ms REQ  GET  analytics.lucianogonzalez.dev:8443/script.js
@@ -303,6 +303,8 @@ El motivo está en el código de Umami v3.5.1. El `QueryClient` del panel (`src/
 
 Detalle de rango: "Last 24 hours" (valor por defecto `24hour`) va de `startOfHour(now) − 24 h` a `endOfHour(now)`, en la zona horaria del navegador. El `endAt` queda fijado en la clave de la consulta. Si el panel se carga antes de un cambio de hora, una visita posterior a ese cambio queda fuera de la ventana hasta que se recalcula el rango. Es otra razón para recargar al probar.
 
+Esto encaja con la cronología de Luciano. La última ejecución automática anterior terminó a las **14:51:37 UTC** (sesión `chrome` de D2), y su primer pageview es de las **15:10:24 UTC**. Un Overview cargado entre esas dos horas guarda en la clave de la consulta `endAt = 14:59:59.999` (fin de hora; con UTC−3 las horas coinciden). Así oculta todas sus filas de 15:10–15:20 incluso cuando la consulta se vuelve a pedir tras los 60 s de `staleTime`, hasta que el rango se recalcula: recarga, cambio de vista o de rango, o el botón de refrescar. Esto refuerza el veredicto (A).
+
 **Hipótesis descartadas con evidencia:**
 
 | Hipótesis | Prueba | Resultado |
@@ -312,12 +314,13 @@ Detalle de rango: "Last 24 hours" (valor por defecto `24hour`) va de `startOfHou
 | Filtro de bots | UA de Edge sin ventana (`HeadlessChrome/… Edg/…`) y `launchPersistentContext` de Chromium por defecto | `/api/send` 200 `{"beep":"boop"}` y **0 filas**: Umami descarta los user agents de bot (`isbot`, desactivable con `DISABLE_BOT_CHECK`). Edge con ventana: aceptado. El UA de Luciano era un Edge normal (fila `edge-chromium`). |
 | Carga tardía del script / `runtime-config.json` | línea de tiempo de arriba | el pageview sale siempre, sea cual sea el `readyState` en el que llega el script |
 | Redirección de idioma `/es` | Edge `es-AR` abriendo `/es` | 1 pageview `/` (19:38:51) |
+| Confianza del certificado local (solo arnés) | análisis (sin sonda: todas usan `ignoreHTTPSErrors`) | El arnés sirve los dos hosts con `tls internal` de Caddy, una CA en la que Windows/Edge no confían. Si Luciano abrió Edge **sin** `--ignore-certificate-errors` y aceptó la advertencia solo para `lucianogonzalez.dev`, el subrecurso `https://analytics.lucianogonzalez.dev:8443/script.js` falla en silencio (`net::ERR_CERT_AUTHORITY_INVALID`): no hay tracker, ni pageview, ni fila. Al abrir después el panel de Umami y aceptar ese host, las cargas siguientes sí se registran. Esas cargas no dejan rastro en la base, así que no se puede descartar que hubiera alguna antes de las 15:10:24. **No es un fallo de la integración y no puede ocurrir en producción**, donde ambos hosts tienen un certificado de confianza pública detrás de Cloudflare. Sus filas de 15:10–15:20 sí existen, así que el veredicto (A) se mantiene. Resultado: no descartable para cargas sin rastro; artefacto solo local. |
 | Caché / service worker | perfil nuevo; el portfolio no registra service worker; `runtime-config.json` es `no-store` | sin efecto |
 | Rango por defecto / zona horaria | `GET /stats` del panel con la ventana de 24 h contiene la fila tras refrescar (85 → 86) | incluida |
 
-**Cómo puede confirmarlo Luciano:** con la pestaña de Overview abierta, abrir el portfolio en otra ventana y mirar **Realtime** (aparece en ≤ 10 s) o pulsar el botón de refrescar / recargar Overview. Para descartar DNT en Edge: `edge://settings/privacy`, opción "Enviar solicitudes de 'No realizar seguimiento'"; en la consola del portfolio, `navigator.doNotTrack` debe ser `null` o `"0"`. Con DNT activo no se envía **nada**, ni siquiera los clics.
+**Cómo puede confirmarlo Luciano:** con la pestaña de Overview abierta, abrir el portfolio en otra ventana y mirar **Realtime** (aparece en ≤ 10 s) o pulsar el botón de refrescar / recargar Overview. Para descartar DNT en Edge: `edge://settings/privacy`, opción "Enviar solicitudes de 'No realizar seguimiento'"; en la consola del portfolio, `navigator.doNotTrack` debe ser `null` o `"0"`. Con DNT activo no se envía **nada**, ni siquiera los clics. Para descartar el certificado local: con DevTools → Network abierto, recargar el portfolio y comprobar que `script.js` (host `analytics.lucianogonzalez.dev`) da 200 y que hay un `POST /api/send`. Si aparece `ERR_CERT_*` o `(failed)`, el certificado de ese host no está aceptado. Solución local: abrir antes `https://analytics.lucianogonzalez.dev:8443/` y aceptar la advertencia, o lanzar Edge con los mismos flags que el comando de Chrome (`--user-data-dir=… --host-resolver-rules=… --ignore-certificate-errors`, ejecutable `msedge.exe`). En producción no aplica.
 
-Nota sobre visitantes: el ID de sesión de Umami es un hash de (IP, user agent, sitio, sal). Las sondas de Edge de D3 se agruparon con la sesión `edge-chromium` de Luciano (misma máquina y mismo UA), aunque con otro `visit_id`. Un mismo navegador en la misma máquina no suma un "visitante" nuevo en el mismo período de sal, aunque el perfil sea nuevo.
+Nota sobre visitantes: el ID de sesión de Umami es un hash de (IP, user agent, sitio, sal). Las sondas de Edge de D3 se agruparon con la sesión `edge-chromium` de Luciano (misma máquina y mismo UA), aunque con otro `visit_id`: `probe-initial.mjs` a las 19:38, `probe-dashboard.mjs` a las 19:41 y `probe-bfcache.mjs` (4 pageviews) a las 19:48:27–19:48:35. Esa sesión tiene ahora **12 pageviews y 1 evento**; solo los 4 pageviews de 15:10–15:20 y el `github-click` de 15:20:47 son de Luciano. Un mismo navegador en la misma máquina no suma un "visitante" nuevo en el mismo período de sal, aunque el perfil sea nuevo.
 
 ### 2. Matriz de pageviews (spec `analytics-matrix.spec.ts`, ejecución de regresión final)
 
@@ -354,9 +357,11 @@ Nombres fijos del código (`data-umami-event` en `ContactSection`/`SiteNav`): `g
 | `email-click` | `mailto:` | 1 | 200 | sí | idem | 1 fila | `email-click` = 1 | sí |
 | `cv-download` | enlace de CV (destino interceptado 204) | 1 | 200 | sí | idem | 1 fila | `cv-download` = 1 | sí |
 
-`event_data` de la sesión = 0 filas. Los eventos de la sesión son exactamente los cuatro nombres. 0 errores de consola. (El spec D2 cubre además el enlace CV de la barra de navegación.)
+Además, los dos enlaces `email-click` del hero (`ScrollScene`) con interacción real: el enlace de salto accesible, que es `sr-only` hasta recibir foco (se alcanza con **Tab** y se activa con **Enter**; el spec comprueba que está enfocado y visible), y el enlace del beat 3, que se alcanza con la **rueda del ratón** hasta que la escena le da `pointer-events-auto` y entonces se pulsa. Cada uno: 1 petición 200 y 1 fila `email-click`.
 
-API de Umami frente a PostgreSQL, con el mismo token que usa el panel (login real del formulario): `GET /api/websites/<id>/stats` para la ventana de la ejecución devolvió `pageviews=9`, igual que el `count(*)` de PostgreSQL en esa ventana (9). El rango por defecto del panel ("Last 24 hours") devolvió 130 pageviews y contiene la ventana.
+`event_data` de la sesión = 0 filas. Los eventos de la sesión son exactamente los cuatro nombres (`email-click` ×3: contacto y los dos del hero). 0 errores de consola. (El spec D2 cubre además el enlace CV de la barra de navegación.)
+
+API de Umami frente a PostgreSQL, con el mismo token que usa el panel (login real del formulario): `GET /api/websites/<id>/stats` para la ventana de la ejecución (acotada por el primer y el último `created_at` de la propia sesión, es decir, por el reloj de Umami, para que un desfase entre el reloj del host y el del contenedor no recorte la primera fila) devolvió `pageviews=10`, igual que el `count(*)` de PostgreSQL en esa ventana (10). `metrics?type=event` dio `email-click` 3 y 1 para cada uno de los otros tres. El rango por defecto del panel ("Last 24 hours") devolvió 242 pageviews y contiene la ventana. (Ejecución final de la ronda de correcciones 1, 20:15:58–20:18:28 UTC.)
 
 ### 4. Realtime
 
@@ -370,7 +375,7 @@ Prueba controlada (spec, test 3): página Realtime abierta y logueada, y un visi
 | abrir `/en` | pageview `/en` → 200 | sí |
 | clic `github-click` | evento → 200 | sí, y el texto `github-click` aparece en la página |
 
-Totales de Realtime: `{"views":48,"visitors":11,"events":18}` → `{"views":50,"visitors":12,"events":19}` (+2 vistas, +1 visitante, +1 evento). En `countries` = 0 porque la IP es local (sin GeoIP).
+La prueba se hace **por sesión**: en el último payload de Realtime, las entradas del visitante son exactamente 2 `pageview` (`/`, `/en`), 1 `event` (`github-click`) y 1 entrada `session`. Los totales de toda la ventana no sirven como prueba porque la ventana se desliza. En la ejecución final pasaron de `{"views":145,"visitors":28,"events":35}` a `{"views":138,…}` mientras el visitante sumaba 2 vistas: salían filas de más de 30 minutos. Ese no-determinismo fue lo que hizo fallar la primera versión de la comprobación. En una ejecución anterior, sin otra actividad saliente, habían pasado de `{"views":48,"visitors":11,"events":18}` a `{"views":50,"visitors":12,"events":19}`. En `countries` = 0 porque la IP es local (sin GeoIP).
 
 ### 5. Analytics OFF (revalidación)
 
@@ -438,10 +443,14 @@ Totales de Realtime: `{"views":48,"visitors":11,"events":18}` → `{"views":50,"
 | `linkedin-click` | clic real | 1× evento 200 | 1 | 1 | PASS |
 | `email-click` | clic real | 1× evento 200 | 1 | 1 | PASS |
 | `cv-download` | clic real (contacto; barra en D2) | 1× evento 200 | 1 | 1 | PASS |
+| `email-click` del hero (×2) | Tab + Enter en el enlace de salto; rueda + clic en el enlace del beat 3 | 1× evento 200 cada uno | 1 cada uno | `email-click` = 3 en la ventana | PASS |
+| Certificado local no aceptado (solo arnés) | Edge sin `--ignore-certificate-errors` | `script.js` `ERR_CERT_*` (análisis) | 0 | nada | n/a: no ocurre en producción; comprobable con DevTools |
 | Realtime | visitante nuevo: `/`, `/en`, `github-click` | 3× 200 | 3 | visible en ≤ 10 s; +2 vistas, +1 visitante, +1 evento | PASS |
 | OFF (5 variantes) | carga + 4 clics | 0 a analytics; `runtime-config` 200 `{}` | 0 | — | PASS |
 | Versión | `gh api releases/latest` + pila | — | migración 27 | 3.5.1 = última estable; login, sitio, tracker e ingesta OK | PASS |
 
-Regresión de la Fase D (2026-12-10, 19:45–19:50 UTC, pila ON): `pnpm e2e:umami` dio **7 en verde y 2 omitidos** (los dos tests OFF, que requieren `UMAMI_E2E_MODE=off` y pasaron 5/5 por variante arriba). En `web/`: `pnpm lint`, `pnpm typecheck` (incluye `e2e/`) y `vitest` (155/155) en verde. `playwright test --list` no incluye ningún spec de analytics.
+Regresión de la Fase D (pila ON). Ejecución original: 2026-12-10 **19:51–19:53:35 UTC**. Las sesiones de 19:45–19:48 fueron ejecuciones solo del spec de matriz. Repetición tras la ronda de correcciones 1: **20:15:58–20:18:28 UTC**. En ambas, `pnpm e2e:umami` dio **7 en verde y 2 omitidos** (los dos tests OFF, que requieren `UMAMI_E2E_MODE=off` y pasaron 5/5 por variante arriba). En `web/`: `pnpm lint`, `pnpm typecheck` (incluye `e2e/`) y `vitest` (155/155) en verde. `playwright test --list` no incluye ningún spec de analytics.
 
 Totales en la base desechable al cerrar D3 (19:53 UTC): 182 filas en `website_event`. Son 132 pageviews (`/`: 44, `/en`: 88) y 50 eventos (`cv-download` 17, `email-click` 10, `github-click` 13, `linkedin-click` 10). `event_data` = 0. Sesiones: 6 `chrome` (ejecuciones automáticas) y 1 `edge-chromium` (Luciano + sondas de Edge de D3, misma sesión por hash).
+
+Tras la ronda de correcciones 1 (20:18 UTC, incluye ejecuciones de D4 y las repeticiones de esta ronda): 350 filas. Son 244 pageviews (`/`: 85, `/en`: 159) y 106 eventos (`cv-download` 31, `email-click` 28, `github-click` 27, `linkedin-click` 20). `event_data` = 0. Sesiones: 17 `chrome` y 1 `edge-chromium` (12 pageviews + 1 evento).
