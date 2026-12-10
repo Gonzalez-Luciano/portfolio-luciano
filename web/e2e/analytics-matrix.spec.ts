@@ -308,6 +308,25 @@ test.describe('Umami matrix: pageviews, four events, Realtime (local, disposable
       expect(stats.pageviews).toBeGreaterThanOrEqual(mine.filter((r) => r.type === 1).length)
       const events = await api<{ x: string; y: number }[]>(`/api/websites/${WEBSITE_ID}/metrics?type=event&startAt=${from}&endAt=${to}`)
       for (const name of FIXED_EVENTS) expect(events.find((e) => e.x === name)?.y ?? 0, `${name} in Umami event metrics`).toBeGreaterThanOrEqual(1)
+      // Goals (when configured on the instance): a Goal counts converted *sessions*, not events. For every fixed event
+      // the Goal's `num` equals the distinct sessions with that event in the window (PostgreSQL), and a session that
+      // fired the event several times converts once.
+      const goals = (await api<{ data?: { id: string; parameters?: { type?: string; value?: string } }[] }>(`/api/websites/${WEBSITE_ID}/goals?pageSize=100`)).data ?? []
+      const goalLog: string[] = []
+      for (const name of FIXED_EVENTS) {
+        const goal = goals.find((g) => g.parameters?.type === 'event' && g.parameters.value === name)
+        if (!goal) continue
+        const { num, total } = await api<{ num: number; total: number }>(`/api/websites/${WEBSITE_ID}/goals/${goal.id}/stats?startAt=${from}&endAt=${to}`)
+        const distinct = Number(sql(`select count(distinct session_id) from website_event where website_id='${WEBSITE_ID}' and event_type=2 and event_name='${name}' and created_at between to_timestamp(${from / 1000}) and to_timestamp(${to / 1000});`))
+        const totalEvents = events.find((e) => e.x === name)?.y ?? 0
+        const ownEvents = mine.filter((r) => r.type === 2 && r.name === name).length
+        expect(num, `Goal for ${name}: converted sessions equal distinct sessions in PostgreSQL`).toBe(distinct)
+        expect(num, `Goal for ${name}: at least this run's session converted`).toBeGreaterThanOrEqual(1)
+        // Each extra click of the same session adds an event but no conversion.
+        expect(num, `Goal for ${name}: repeated clicks of one session are not extra conversions`).toBeLessThanOrEqual(totalEvents - (ownEvents - 1))
+        goalLog.push(`${name}: goal ${num}/${total}, events ${totalEvents}, own-session events ${ownEvents}`)
+      }
+      if (goalLog.length > 0) table.push(`| (Umami API) Goals run window | | ${goalLog.join('; ')} | | |`)
       // The dashboard's default range ("Last 24 hours": start of the hour 24 h ago .. end of the current hour).
       const hour = 3_600_000
       const day = await api<{ pageviews: number }>(`/api/websites/${WEBSITE_ID}/stats?startAt=${Math.floor(now / hour) * hour - 24 * hour}&endAt=${Math.floor(now / hour) * hour + hour - 1}`)
