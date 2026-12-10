@@ -40,11 +40,13 @@ El portfolio inyecta el script en tiempo de ejecución a partir de `/runtime-con
 | `data-exclude-search` | `true` | La query (`?utm_…`) no se guarda ni fragmenta rutas |
 | `data-exclude-hash` | `true` | El hash no se guarda ni genera pageviews |
 
+El script lleva además el marcador propio `data-portfolio-analytics="umami"` (evita montarlo dos veces; no es un atributo de Umami).
+
 Deliberadamente **ausentes**: `data-performance` (sin Core Web Vitals) y `data-errors` (sin captura de excepciones), `data-auto-track`/`data-auto-pageview` (se usa el seguimiento automático por defecto, sin `umami.track()` manual en la carga). Comprobado en el código y en la prueba E2E de D3 que cada navegación de documento produce un pageview y las navegaciones solo-hash ninguno.
 
 ## Goals
 
-Cuatro Goals de tipo evento, uno por evento real del código (`data-umami-event` en `ContactSection` y `SiteNav`; constantes en `web/src/lib/analytics-events.ts`). No se renombran. Mismos Goals en el sitio de producción, creados a mano:
+Cuatro Goals de tipo evento, uno por evento real del código (constantes en `web/src/lib/analytics-events.ts`; los usos se encuentran con `grep data-umami-event web/src`: contacto, barra de navegación, escena principal y `ExternalLink`). No se renombran. Mismos Goals en el sitio de producción, creados a mano:
 
 | Nombre del Goal | Tipo | Evento |
 |---|---|---|
@@ -54,6 +56,10 @@ Cuatro Goals de tipo evento, uno por evento real del código (`data-umami-event`
 | Email click | Triggered event | `email-click` |
 
 Cada Goal muestra visitantes convertidos sobre visitantes totales del rango y la tasa de conversión (convertidos / totales). En 3.5.1 un Goal es un reporte guardado (`type: goal`) con `parameters: { type: 'event', value: '<evento>' }`.
+
+### Cómo crearlos en la UI
+
+Desde el menú del sitio (Behavior > Goals) del panel de 3.5.1: botón **Goal**, nombre, tipo "Triggered event" y el nombre exacto del evento. Repetir cuatro veces. Los Goals aparecen como tarjetas con la tasa de conversión.
 
 ## Board `Portfolio Overview`
 
@@ -71,6 +77,8 @@ Board **privado** (tipo `website`, atado al sitio; sin team, sin share). Contien
 No incluye Revenue, Funnel, UTM, World map, Weekly traffic ni los componentes Realtime (hay un panel Realtime propio; ver más abajo). "Views / Visits / Visitors" salen de la Metrics bar; "Countries" depende de GeoIP: en local queda vacío (IP de loopback) y en producción debe verificarse según cómo opere el ingreso (por ejemplo, cabeceras de Cloudflare) antes de darlo por útil.
 
 Los componentes y sus parámetros se guardan en `board.parameters.rows[].columns[].component`.
+
+UI: menú **Boards** > **Add board** (nombre, descripción, tipo Website y el sitio) > **Design** del Board; añadir filas y, en cada columna, elegir el componente (Metrics bar, Visitors chart, Goal con el Goal guardado, Metrics table con el tipo y número de filas). No tocar **Share**. Esta ruta de UI se tomó de la navegación observada del panel; la composición real se aplicó por API y se verificó renderizada.
 
 ## ON / OFF
 
@@ -116,8 +124,8 @@ Los componentes y sus parámetros se guardan en `board.parameters.rows[].columns
 
 | Comprobación | Resultado |
 |---|---|
-| Goals tras tráfico sintético controlado (`pnpm e2e:umami`: 7 pruebas OK) | Cada Goal sumó un visitante convertido: `cv-download`, `linkedin-click`, `email-click` pasaron de 4/7 a 5/10 (50 %); `github-click` de 7/7 a 9/10 (90 %) |
-| Pageviews e eventos | Estadísticas de la API coinciden con PostgreSQL en la ventana de la ejecución (ver `V1_UMAMI_LOCAL.md`) |
+| Goals tras tráfico sintético controlado (`pnpm e2e:umami`: 7 pruebas OK) | Cada Goal ganó al menos un visitante convertido: `cv-download`, `linkedin-click`, `email-click` pasaron de 4/7 a 5/10 (50 %); `github-click` de 7/7 a 9/10 (90 %) |
+| Pageviews y eventos | Estadísticas de la API coinciden con PostgreSQL en la ventana de la ejecución (ver `V1_UMAMI_LOCAL.md`) |
 | Realtime | El pageview de un visitante nuevo aparece en un ciclo de sondeo (10 s); totales crecieron +2 vistas, +1 visitante, +1 evento; visitantes activos > 0 |
 | Board | Existe, tipo `website`, 13 componentes, sin shares; se renderiza en la UI con los cuatro Goals con sus porcentajes |
 | Sitio no compartido | `shareId: null`, `GET /shares` del sitio y del Board vacíos |
@@ -127,7 +135,7 @@ Los componentes y sus parámetros se guardan en `board.parameters.rows[].columns
 
 Con el sitio productivo y las variables de runtime puestas, desde un navegador normal (no el del administrador, o con DNT desactivado):
 
-1. `GET /runtime-config.json` devuelve `200` con `umami.trackerUrl` y `umami.websiteId` del sitio productivo; el `<script>` del tracker tiene exactamente los cinco atributos de la tabla.
+1. `GET /runtime-config.json` devuelve `200` con `umami.trackerUrl` y `umami.websiteId` del sitio productivo; el `<script>` del tracker tiene exactamente los cinco `data-*` de Umami de la tabla, más el marcador propio `data-portfolio-analytics="umami"`.
 2. Abrir `https://lucianogonzalez.dev/` y `/en`: un pageview cada uno, rutas `/` y `/en`, sin query ni hash.
 3. Con Realtime abierto, ver el pageview en unos 10 s.
 4. Un clic en cada enlace (CV, GitHub, LinkedIn, correo): un evento por clic, nombre exacto, sin propiedades.
