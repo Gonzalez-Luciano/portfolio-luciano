@@ -30,7 +30,7 @@ final class DeadlockRetryingDatabaseStoreTest extends TestCase
     {
         $calls = 0;
 
-        $result = $this->store()->retryOnConcurrencyError(function () use (&$calls): string {
+        $result = $this->store()->retryOnDeadlock(function () use (&$calls): string {
             if (++$calls < 3) {
                 throw $this->deadlock();
             }
@@ -47,7 +47,7 @@ final class DeadlockRetryingDatabaseStoreTest extends TestCase
         $calls = 0;
 
         try {
-            $this->store()->retryOnConcurrencyError(function () use (&$calls): never {
+            $this->store()->retryOnDeadlock(function () use (&$calls): never {
                 $calls++;
 
                 throw $this->deadlock();
@@ -58,17 +58,17 @@ final class DeadlockRetryingDatabaseStoreTest extends TestCase
         }
     }
 
-    public function test_a_non_concurrency_error_is_never_retried(): void
+    public function test_a_non_deadlock_error_is_never_retried(): void
     {
         $calls = 0;
 
         try {
-            $this->store()->retryOnConcurrencyError(function () use (&$calls): never {
+            $this->store()->retryOnDeadlock(function () use (&$calls): never {
                 $calls++;
 
                 throw new QueryException('mysql', 'select 1', [], new PDOException("SQLSTATE[42S02]: Base table or view not found: 1146 Table 'cache' doesn't exist"));
             });
-            $this->fail('A non-concurrency error must surface immediately.');
+            $this->fail('A non-deadlock error must surface immediately.');
         } catch (QueryException) {
             $this->assertSame(1, $calls);
         }
@@ -80,7 +80,7 @@ final class DeadlockRetryingDatabaseStoreTest extends TestCase
         DB::beginTransaction();
 
         try {
-            $this->store()->retryOnConcurrencyError(function () use (&$calls): never {
+            $this->store()->retryOnDeadlock(function () use (&$calls): never {
                 $calls++;
 
                 throw $this->deadlock();
@@ -90,6 +90,41 @@ final class DeadlockRetryingDatabaseStoreTest extends TestCase
             $this->assertSame(1, $calls);
         } finally {
             DB::rollBack();
+        }
+    }
+
+    public function test_a_lock_wait_timeout_is_not_retried(): void
+    {
+        $calls = 0;
+
+        try {
+            $this->store()->retryOnDeadlock(function () use (&$calls): never {
+                $calls++;
+
+                throw $this->queryException('HY000', 1205, 'SQLSTATE[HY000]: General error: 1205 Lock wait timeout exceeded; try restarting transaction');
+            });
+            $this->fail('A lock-wait timeout already waited innodb_lock_wait_timeout and must surface at once.');
+        } catch (QueryException) {
+            $this->assertSame(1, $calls);
+        }
+    }
+
+    public function test_nested_wrapped_operations_share_one_retry_budget(): void
+    {
+        $store = $this->store();
+        $inner = 0;
+
+        try {
+            $store->retryOnDeadlock(function () use ($store, &$inner): never {
+                $store->retryOnDeadlock(function () use (&$inner): never {
+                    $inner++;
+
+                    throw $this->deadlock();
+                });
+            });
+            $this->fail('The deadlock must surface once the attempts are exhausted.');
+        } catch (QueryException) {
+            $this->assertSame(DeadlockRetryingDatabaseStore::ATTEMPTS, $inner);
         }
     }
 
@@ -103,11 +138,15 @@ final class DeadlockRetryingDatabaseStoreTest extends TestCase
 
     private function deadlock(): QueryException
     {
-        return new QueryException(
-            'mysql',
-            'insert ignore into `cache` (`key`, `value`, `expiration`) values (?, ?, ?)',
-            [],
-            new PDOException('SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction'),
-        );
+        return $this->queryException('40001', 1213, 'SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction');
+    }
+
+    /** Shaped like the PDOException pdo_mysql throws: errorInfo = [SQLSTATE, driver code, message]. */
+    private function queryException(string $sqlState, int $driverCode, string $message): QueryException
+    {
+        $pdo = new PDOException($message);
+        $pdo->errorInfo = [$sqlState, $driverCode, $message];
+
+        return new QueryException('mysql', 'insert ignore into `cache` (`key`, `value`, `expiration`) values (?, ?, ?)', [], $pdo);
     }
 }

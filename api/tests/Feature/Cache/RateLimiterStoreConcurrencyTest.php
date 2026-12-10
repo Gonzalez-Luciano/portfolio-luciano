@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Cache;
 
+use Closure;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -23,13 +25,29 @@ final class RateLimiterStoreConcurrencyTest extends TestCase
 
     private const WORKERS = 10;
 
-    public function test_concurrent_hits_racing_on_an_expiring_key_never_fail(): void
-    {
-        $results = $this->race('expiring-window', 'race:expiring');
+    private const ROUNDS = 40;
 
+    /**
+     * Each round reproduces a returning visitor: the counter rows are marked expired, then
+     * every worker is released from a barrier for exactly one hit, so all of them race on
+     * the expired row. Forty such rounds make the plain database store fail every run.
+     */
+    public function test_concurrent_hits_racing_on_an_expired_counter_never_fail(): void
+    {
+        $results = $this->race('expired-rounds', 'race:expired', self::ROUNDS, static function (): void {
+            DB::table('cache')->update(['expiration' => 0]);
+        });
+
+        $failedHits = 0;
+        $report = '';
         foreach ($results as $index => [$ok, $errors]) {
-            $this->assertTrue($ok, "Worker {$index} had failed limiter hits:\n{$errors}");
+            $failedHits += substr_count($errors, "\n");
+            if (! $ok) {
+                $report .= "Worker {$index}:\n{$errors}";
+            }
         }
+
+        $this->assertSame('', $report, "{$failedHits} limiter hits failed across ".self::ROUNDS." rounds:\n{$report}");
     }
 
     /**
@@ -45,7 +63,7 @@ final class RateLimiterStoreConcurrencyTest extends TestCase
         $limiter = $this->limiter();
         $limiter->hit($key, 60);
 
-        $results = $this->race('count', $key);
+        $results = $this->race('count', $key, 1);
 
         foreach ($results as $index => [$ok, $errors]) {
             $this->assertTrue($ok, "Worker {$index} had failed limiter hits:\n{$errors}");
@@ -63,9 +81,10 @@ final class RateLimiterStoreConcurrencyTest extends TestCase
     }
 
     /**
+     * @param  (Closure(): void)|null  $beforeRound
      * @return list<array{bool, string}>
      */
-    private function race(string $mode, string $key): array
+    private function race(string $mode, string $key, int $rounds, ?Closure $beforeRound = null): array
     {
         $directory = storage_path('framework/testing/limiter-race-'.bin2hex(random_bytes(8)));
         mkdir($directory, 0700, true);
@@ -80,19 +99,26 @@ final class RateLimiterStoreConcurrencyTest extends TestCase
                     self::STORE,
                     $key,
                     $directory,
+                    (string) $rounds,
                 ], base_path());
-                $process->setTimeout(60);
+                $process->setTimeout(120);
                 $process->start();
                 $processes[] = $process;
             }
 
-            $deadline = microtime(true) + 30;
-            while (count(glob($directory.'/ready-*') ?: []) < self::WORKERS && microtime(true) < $deadline) {
-                usleep(25_000);
-            }
-            $this->assertCount(self::WORKERS, glob($directory.'/ready-*') ?: [], 'Not every race worker became ready.');
+            $this->awaitFiles($directory.'/ready-*', $processes, 'Not every race worker became ready.');
 
-            touch($directory.'/go');
+            for ($round = 1; $round <= $rounds; $round++) {
+                if ($beforeRound !== null) {
+                    $beforeRound();
+                }
+
+                touch("{$directory}/go-{$round}");
+
+                if ($mode === 'expired-rounds') {
+                    $this->awaitFiles("{$directory}/done-{$round}-*", $processes, "Not every race worker finished round {$round}.");
+                }
+            }
 
             $results = [];
             foreach ($processes as $process) {
@@ -110,5 +136,28 @@ final class RateLimiterStoreConcurrencyTest extends TestCase
             }
             rmdir($directory);
         }
+    }
+
+    /**
+     * Waits until one file per worker matches; if a worker crashes first, its stderr is shown.
+     *
+     * @param  list<Process>  $processes
+     */
+    private function awaitFiles(string $pattern, array $processes, string $message): void
+    {
+        $deadline = microtime(true) + 30;
+
+        while (count(glob($pattern) ?: []) < self::WORKERS && microtime(true) < $deadline) {
+            foreach ($processes as $process) {
+                // Exit 1 means "finished every round with failed hits" (reported afterwards);
+                // anything else non-zero is a crash, shown now with its stderr.
+                if (! $process->isRunning() && ! in_array($process->getExitCode(), [0, 1], true)) {
+                    $this->fail("{$message} A worker exited with {$process->getExitCode()}:\n{$process->getErrorOutput()}");
+                }
+            }
+            usleep(1_000);
+        }
+
+        $this->assertCount(self::WORKERS, glob($pattern) ?: [], $message);
     }
 }

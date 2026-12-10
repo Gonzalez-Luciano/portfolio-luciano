@@ -49,7 +49,7 @@ Definido en `.github/workflows/ci.yml`, **aún no ejecutado en GitHub (push pend
 
 | Ítem | Evidencia automatizada | Navegadores cubiertos | Evidencia manual de Luciano | Estado |
 | --- | --- | --- | --- | --- |
-| Pruebas unitarias / suite completa | Suite de Laravel: 742 pruebas OK, 4468 aserciones (766 s en C9; 798 s en la regresión final de C11; 729 en `docs/testing/V1_PHASE_B.md` + 13 de C9) | n/a | | Automatizado OK |
+| Pruebas unitarias / suite completa | Suite de Laravel: 751 pruebas OK, 5018 aserciones en la Fase D (D-1; 742 en F5, 4468 aserciones en C11; 766 s en C9; 798 s en la regresión final de C11; 729 en `docs/testing/V1_PHASE_B.md` + 13 de C9) | n/a | | Automatizado OK |
 | API pública | `Api/V1/PublicApiContractTest` (11), `Api/V1/LocalizedContentApiTest` (6), `ApiVersionTest` (versión, 404/405 y envoltorio de error), `HealthTest` | n/a | | Automatizado OK |
 | Autenticación | `Admin/PanelAccessTest` (5: invitado redirigido al login, `is_admin` no asignable en masa), `Admin/AdminAccessHardeningTest` (4: sin registro ni reseteo, logout invalida sesión, login limitado), `Admin/SessionCookieConfigurationTest` (2), `Console/BootstrapAdminTest` (8), `Console/ResetAdminPasswordTest` (10) | n/a | | Automatizado OK |
 | Autorización | `Admin/PanelAccessTest` (no administrador: 403), `Admin/FilamentResourceAuthorizationTest` (1, nueva en C9: para los diez recursos, las páginas `index` y `create`, más `edit-profile` y `edit-site-configuration`: los invitados son redirigidos al login y los no administradores reciben 403; solo las páginas `index` de los diez recursos se afirman con 200 para administradores; `create` y las páginas de edición de perfil/sitio no se afirman con 200 para administradores). `Admin/PanelAccessTest` afirma además que el administrador llega al panel, `Domain/EditorialMutationGuardTest` | n/a | | Automatizado OK |
@@ -109,7 +109,7 @@ Mutaciones temporales (revertidas con `git checkout`, árbol limpio) que hiciero
 
 ## Regresión final (C11)
 
-Resultados completos y comandos en `docs/testing/V1_PHASE_C.md`; defectos y hallazgos en `docs/testing/V1_ERROR_REPORT.md`. Resumen (cifras de C11, actualizadas donde la ola de correcciones las cambió; ver la sección "Ola de correcciones" de V1_PHASE_C.md): Vitest 150 OK (28 archivos, F5); Playwright simulado (`states` + `a11y` + `motion`, 127 definidas por proyecto) 0 fallos en los cinco proyectos; E2E de runtime 108 OK (F5; C11 fue 104); humo de producción 166/0 (Fase D, D-1: ráfaga paralela desde un cliente; F5 fue 165; C11 fue 161); backend 749 OK (Fase D, D-1; F5 fue 742); Pint, Larastan nivel 1, validador del repositorio, Compose, Caddy, actionlint, `composer audit`, `pnpm audit` y gitleaks (296 commits) sin hallazgos. La columna manual sigue vacía.
+Resultados completos y comandos en `docs/testing/V1_PHASE_C.md`; defectos y hallazgos en `docs/testing/V1_ERROR_REPORT.md`. Resumen (cifras de C11, actualizadas donde la ola de correcciones las cambió; ver la sección "Ola de correcciones" de V1_PHASE_C.md): Vitest 150 OK (28 archivos, F5); Playwright simulado (`states` + `a11y` + `motion`, 127 definidas por proyecto) 0 fallos en los cinco proyectos; E2E de runtime 108 OK (F5; C11 fue 104); humo de producción 166/0 (Fase D, D-1: ráfaga paralela desde un cliente; F5 fue 165; C11 fue 161); backend 751 OK (Fase D, D-1; F5 fue 742); Pint, Larastan nivel 1, validador del repositorio, Compose, Caddy, actionlint, `composer audit`, `pnpm audit` y gitleaks (296 commits) sin hallazgos. La columna manual sigue vacía.
 
 ## Resumen de estado
 

@@ -4,16 +4,25 @@
 #
 # Usage: infra/validation/limiter-burst.sh <compose-project> [rounds] [parallel]
 #
-# Each round is one returning visitor: the per-IP limiter counter rows are aged
-# past their expiry (as if the visitor came back after more than a minute), then
+# Use it ONLY on a stack you created for this run (for example one started by
+# infra/validation/e2e-runtime.sh --keep or by hand with its own project name).
+# Never point it at a stack someone else is using: it rewrites expirations in
+# that stack's cache table.
+#
+# Each round is one returning visitor: the cache rows (including the per-IP
+# limiter counters) are aged past their expiry, as if the visitor came back
+# after more than a minute, then
 # <parallel> public /api/v1 calls are fired at once from one client IP. That is
 # the exact path that, on the plain database cache store, deadlocked in InnoDB
 # (`insert ignore into cache`, 1213) and answered HTTP 500. Every response must
 # be 2xx; any other status fails the run. Defaults: 20 rounds x 12 parallel.
 #
 # Safety: only compose projects named portfolio-v1-* are accepted and the
-# gateway must not be on port 8000. The script ages limiter rows only (never
-# public content or locks), prints no secret and never contacts production.
+# gateway must not be on port 8000. The script sets `expiration = 0` on every
+# row of the `cache` table whose key does not contain `public-content`: the
+# limiter counters, but also any other cached key such as the admin login
+# throttle. Public content entries and the `cache_locks` table are untouched.
+# It prints no secret and never contacts production.
 set -uo pipefail
 export MSYS_NO_PATHCONV=1
 
