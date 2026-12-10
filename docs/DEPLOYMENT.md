@@ -966,6 +966,8 @@ desde GHCR **por digest** y se ejecutaron con `docker compose pull` seguido de
 | Etiquetas OCI `version=v0.9.1` y `revision=ce2afd46d96939e2e9e11b3e57f378f487e75021` en las tres imágenes | PASS |
 | Digest del tag de versión = digest del tag `sha-ce2afd46d96939e2e9e11b3e57f378f487e75021` | PASS |
 
+> Regla de medios: `/media/*` se sirve con `Cache-Control: public, max-age=86400` y nombres sin hash. Para reemplazar cualquier archivo de `web/public/media` hay que **renombrarlo** (p. ej. `-v4` -> `-v5`) y actualizar sus referencias; nunca sobrescribirlo con el mismo nombre, o los visitantes verían la versión anterior hasta 24 h.
+
 `v0.9.1` no cambia schema, API ni configuración respecto de `v0.9.0`: el cambio
 es el video de scroll de la imagen web (ver
 `docs/design/phase-6/scroll-video/PROMPTS.md`, sección V4).

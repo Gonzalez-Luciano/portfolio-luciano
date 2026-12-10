@@ -39,6 +39,9 @@
 
 	# Scroll media (MP4 / poster) keeps stable, NON-hashed filenames (versioned by
 	# name, e.g. ...-v4.mp4), so it gets a moderate cache instead of immutable.
+	# RULE: because the name is not hashed and the cache lasts 24 h, replacing a
+	# file under web/public/media MUST rename it (e.g. -v4 -> -v5) and update its
+	# references; never overwrite in place. See docs/DEPLOYMENT.md.
 	# Previously it had only ETag/Last-Modified and no Cache-Control (A-1).
 	handle /media/* {
 		header Cache-Control "public, max-age=86400"
