@@ -366,7 +366,7 @@ assert.match(webRuntimeCaddy, /handle \/runtime-config\.json/);
 assert.equal(
   [...webRuntimeCaddy.matchAll(/Cache-Control "no-store"/g)].length,
   2,
-  'Both the present and the absent runtime configuration must be no-store',
+  'The runtime configuration (200 {} when analytics is off, umami JSON when on) and its defensive 404 fallback must all be no-store',
 );
 const webEntrypointOff = read('infra/docker/web/entrypoint.sh');
 assert.match(webEntrypointOff, /printf '\{\}\\n'/, 'Analytics OFF must write the empty object {} (P-1)');
