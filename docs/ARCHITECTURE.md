@@ -926,7 +926,7 @@ La Fase 3 creó el entorno Compose completo de desarrollo/pruebas y límites com
 Endurecimiento de aplicación de v1.0.0 (evidencia en `docs/security/SECURITY_CHECKLIST.md`):
 
 - Cookie de sesión `Secure` por defecto (`SESSION_SECURE_COOKIE`, `true` en `compose.production.yaml`); los navegadores la aceptan sobre `http://127.0.0.1` (loopback), Safari puede rechazarla en HTTP plano.
-- Política de contraseñas de administración (`AppSupportAdminPasswordPolicy`: mínimo 12 caracteres, máximo 72 bytes, distinta del correo) y rotación con `php artisan portfolio:reset-admin-password <email>` (interactivo, invalida las sesiones de ese usuario).
+- Política de contraseñas de administración (`App\Support\AdminPasswordPolicy`: mínimo 12 caracteres, máximo 72 bytes, distinta del correo) y rotación con `php artisan portfolio:reset-admin-password <email>` (interactivo, invalida las sesiones de ese usuario).
 - Errores de producción sin clase, ruta, SQL ni secretos; las notificaciones de Filament no exponen el mensaje interno de las excepciones (solo excepciones curadas); el servidor Apache oculta su identidad.
 - Subidas: tipo detectado por contenido, extensión derivada del MIME, nombres UUID y reglas de subida temporal de Livewire (`docs/security/FILE_SECURITY.md`).
 - Límite de la API pública de 300 peticiones/min por IP y de 30/min para descargas de CV; la IP real del cliente tras Cloudflare debe verificarse antes del go-live (`docs/DEPLOYMENT.md`).
