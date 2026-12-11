@@ -109,7 +109,7 @@ Mutaciones temporales (revertidas con `git checkout`, árbol limpio) que hiciero
 
 ## Regresión final (C11)
 
-Resultados completos y comandos en `docs/testing/V1_PHASE_C.md`; defectos y hallazgos en `docs/testing/V1_ERROR_REPORT.md`. Resumen (cifras de C11, actualizadas donde la ola de correcciones las cambió; ver la sección "Ola de correcciones" de V1_PHASE_C.md): Vitest 150 OK (28 archivos, F5); Playwright simulado (`states` + `a11y` + `motion`, 127 definidas por proyecto) 0 fallos en los cinco proyectos; E2E de runtime 108 OK (F5; C11 fue 104); humo de producción 166/0 (Fase D, D-1: ráfaga paralela desde un cliente; F5 fue 165; C11 fue 161); backend 751 OK (Fase D, D-1; F5 fue 742); Pint, Larastan nivel 1, validador del repositorio, Compose, Caddy, actionlint, `composer audit`, `pnpm audit` y gitleaks (296 commits) sin hallazgos. La columna manual sigue vacía.
+Resultados completos y comandos en `docs/testing/V1_PHASE_C.md`; defectos y hallazgos en `docs/testing/V1_ERROR_REPORT.md`. Resumen (cifras de C11, actualizadas donde la ola de correcciones las cambió; ver la sección "Ola de correcciones" de V1_PHASE_C.md): Vitest 150 OK (28 archivos, F5); Playwright simulado (`states` + `a11y` + `motion`, 127 definidas por proyecto) 0 fallos en los cinco proyectos; E2E de runtime 108 OK (F5; C11 fue 104); humo de producción 181/0 (Fase E, E2: +15 del grupo de indexación, ver `docs/testing/V1_INDEXATION.md`; Fase D, D-1 fue 166 con la ráfaga paralela desde un cliente; F5 fue 165; C11 fue 161); backend 751 OK (Fase D, D-1; F5 fue 742); Pint, Larastan nivel 1, validador del repositorio, Compose, Caddy, actionlint, `composer audit`, `pnpm audit` y gitleaks (296 commits) sin hallazgos. La columna manual sigue vacía.
 
 ## Resumen de estado
 

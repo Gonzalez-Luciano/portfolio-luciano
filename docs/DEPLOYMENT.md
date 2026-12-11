@@ -897,6 +897,8 @@ Después del deployment, el checklist de Search Console se limita a verificar
 el dominio, enviar el sitemap, inspeccionar URLs y observar la indexación. Los
 tokens, cambios DNS y el envío real permanecen fuera de Fase 8 y del repositorio.
 
+El procedimiento completo está en `docs/runbooks/SEARCH_CONSOLE.md`; la preparación local del repositorio (grupo de indexación del smoke) está registrada en `docs/testing/V1_INDEXATION.md`. Ninguno afirma indexación.
+
 ## Contrato de rollback
 
 - **Identificar la versión anterior:** tags y GitHub Releases del repositorio, más el registro de releases de este documento.

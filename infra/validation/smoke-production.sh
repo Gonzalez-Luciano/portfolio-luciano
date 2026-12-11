@@ -296,6 +296,101 @@ body    "sitemap urls"              /sitemap.xml              '<loc>https://luci
 status  "robots"                    /robots.txt               200
 body    "robots sitemap"            /robots.txt               'Sitemap: https://lucianogonzalez.dev/sitemap.xml'
 
+echo "-- indexation readiness --"
+# Repository-side readiness for Search Console (docs/runbooks/SEARCH_CONSOLE.md).
+# These checks prove what the application serves; they say nothing about whether
+# Google has indexed anything.
+robots_body="$(curl -s "${BASE}/robots.txt")"
+if contains "$robots_body" 'User-agent: *' && contains "$robots_body" 'Allow: /' && ! contains "${robots_body,,}" 'disallow'; then
+    green "PASS  robots allows all crawlers (no Disallow)"
+    PASS=$((PASS + 1))
+else
+    red "FAIL  robots allows all crawlers (robots.txt must allow / and carry no Disallow)"
+    FAIL=$((FAIL + 1))
+fi
+# Google accepts both XML media types for a sitemap; the static server sends text/xml.
+sitemap_type="$(curl -s -o /dev/null -w '%{content_type}' "${BASE}/sitemap.xml")"
+if [[ "${sitemap_type,,}" == application/xml* || "${sitemap_type,,}" == text/xml* ]]; then
+    green "PASS  sitemap is xml (${sitemap_type})"
+    PASS=$((PASS + 1))
+else
+    red "FAIL  sitemap is xml (/sitemap.xml content type: ${sitemap_type})"
+    FAIL=$((FAIL + 1))
+fi
+sitemap_body="$(curl -s "${BASE}/sitemap.xml")"
+sitemap_ok=1
+for loc in 'https://lucianogonzalez.dev/' 'https://lucianogonzalez.dev/en'; do
+    [ "$(printf '%s\n' "$sitemap_body" | grep -c "<loc>${loc}</loc>")" = "1" ] || sitemap_ok=0
+done
+# Reciprocal alternates: each of the two URLs lists the same three alternates,
+# so every alternate appears exactly twice in the whole sitemap.
+for alt in 'hreflang="es" href="https://lucianogonzalez.dev/"' 'hreflang="en" href="https://lucianogonzalez.dev/en"' 'hreflang="x-default" href="https://lucianogonzalez.dev/"'; do
+    [ "$(printf '%s\n' "$sitemap_body" | grep -c "rel=\"alternate\" ${alt}")" = "2" ] || sitemap_ok=0
+done
+if [ "$sitemap_ok" = "1" ] && [ "$(printf '%s\n' "$sitemap_body" | grep -c '<loc>')" = "2" ]; then
+    green "PASS  sitemap lists / and /en with reciprocal hreflang and x-default"
+    PASS=$((PASS + 1))
+else
+    red "FAIL  sitemap lists / and /en with reciprocal hreflang and x-default"
+    FAIL=$((FAIL + 1))
+fi
+for p in / /en; do
+    html="$(curl -s "${BASE}${p}")"
+    if contains "$html" '<link rel="alternate" hreflang="es" href="https://lucianogonzalez.dev/">' \
+        && contains "$html" '<link rel="alternate" hreflang="en" href="https://lucianogonzalez.dev/en">' \
+        && contains "$html" '<link rel="alternate" hreflang="x-default" href="https://lucianogonzalez.dev/">'; then
+        green "PASS  hreflang es/en/x-default in the document (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  hreflang es/en/x-default in the document (${p})"
+        FAIL=$((FAIL + 1))
+    fi
+    header_absent "frontend document has no X-Robots-Tag" "$p" 'X-Robots-Tag'
+    if contains "${html,,}" 'name="robots"' && ! contains "${html,,}" 'noindex'; then
+        green "PASS  robots meta allows indexing, no noindex (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  robots meta allows indexing, no noindex (${p})"
+        FAIL=$((FAIL + 1))
+    fi
+    # Structured data: the JSON-LD block must parse and describe Person + WebSite.
+    ld="$(printf '%s' "$html" | tr -d '\n' | sed -n 's#.*<script type="application/ld+json">\(.*\)#\1#p' | sed 's#</script>.*##')"
+    ld_types=""
+    if command -v node >/dev/null 2>&1; then
+        ld_types="$(printf '%s' "$ld" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(JSON.parse(d)["@graph"].map(n=>n["@type"]).sort().join(" "))}catch(e){}})' 2>/dev/null)"
+    elif command -v python3 >/dev/null 2>&1; then
+        ld_types="$(printf '%s' "$ld" | python3 -c 'import json,sys; print(" ".join(sorted(n["@type"] for n in json.load(sys.stdin)["@graph"])))' 2>/dev/null)"
+    else
+        echo "NOTE  no node/python3: JSON-LD is only checked for its @type markers (${p})"
+        contains "$ld" '"@type":"Person"' && contains "$ld" '"@type":"WebSite"' && ld_types="Person WebSite"
+    fi
+    ld_types="${ld_types//$'\r'/}"
+    if [ "$ld_types" = "Person WebSite" ]; then
+        green "PASS  JSON-LD parses as Person + WebSite (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  JSON-LD parses as Person + WebSite (${p}: got '${ld_types}')"
+        FAIL=$((FAIL + 1))
+    fi
+done
+
+# A crawler user agent must get exactly what everyone else gets: same status and
+# same body. Nothing in this repository blocks or varies by user agent.
+GOOGLEBOT_UA='Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+digest() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
+for p in / /en /sitemap.xml /robots.txt; do
+    plain="$(curl -s -w '\n%{http_code}' "${BASE}${p}" | digest)"
+    bot="$(curl -s -w '\n%{http_code}' -A "$GOOGLEBOT_UA" "${BASE}${p}" | digest)"
+    code="$(curl -s -o /dev/null -w '%{http_code}' -A "$GOOGLEBOT_UA" "${BASE}${p}")"
+    if [ "$code" = "200" ] && [ "$plain" = "$bot" ]; then
+        green "PASS  Googlebot user agent gets the same status and body (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  Googlebot user agent gets the same status and body (${p} -> ${code})"
+        FAIL=$((FAIL + 1))
+    fi
+done
+
 echo "-- favicon --"
 status  "favicon.ico"               /favicon.ico              200
 status  "favicon 32"                /favicon-32x32.png        200
