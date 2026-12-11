@@ -16,6 +16,14 @@ Baseline de arquitectura del proyecto Portfolio.
 >
 > La release `v0.9.0` se produce bajo una **excepción de orden autorizada**:
 > Fases 9 y 10 siguen OPEN. Ver `ROADMAP.md`.
+>
+> **`v1.0.0` (rama `feat/v1.0.0-release-readiness`, aún sin tag).** Las Fases 9 y
+> 10 se ejecutaron en la rama (ver `ROADMAP.md`). Versiones de runtime
+> verificadas en las imágenes de esa rama: PHP `8.5.13`, Laravel `13.46.0`,
+> Filament `5.12.5`, Livewire `4.4.12`, Caddy `2.11.9`, MySQL `8.4.13`, Node
+> `24.23.0` (solo etapa de build) y pnpm `11.20.0`. Las decisiones de v1.0.0
+> están en las secciones "Seguridad" (CSP, HSTS), "Almacén del limitador de
+> peticiones", "Escena de scroll con video" y "CI y release".
 
 Este documento describe la arquitectura interna del portfolio.
 
@@ -603,11 +611,12 @@ Reglas:
 - No duplicar manualmente toda la aplicación.
 - Contenido administrado traducible.
 - Metadata localizada.
-- `next-intl` como arquitectura de routing e internacionalización.
-- `/es` y `/en` son las entradas canónicas; `/` siempre redirige.
-- Resolver primero una preferencia explícita válida, luego `Accept-Language` y finalmente español.
-- Persistir solo una selección explícita del usuario; ignorar valores almacenados inválidos.
-- No duplicar la detección de locale entre capas.
+- Sin librería de i18n de routing: el front es una SPA Vite con dos shells estáticas generadas desde una única configuración SEO tipada (`web/seo.config.ts`, plugin `web/vite/seo-plugin.ts`). El texto de interfaz de ambos idiomas vive en `web/src/content.ts`; el contenido administrado lo sirve la API por locale.
+- `/` es la shell en español (idioma por defecto y entrada canónica) y `/en` la shell en inglés. `/` **no** redirige ni detecta idioma.
+- `/es` y `/es/` responden `308` hacia `/`, y `/en/` responde `308` hacia `/en` (gateway/Caddy del web). Cualquier otra ruta de documento recibe la 404 bilingüe estática.
+- El locale lo decide únicamente la ruta (`resolveLocale(window.location.pathname)` en `web/src/content.ts`) y se pasa a la API pública (`/api/v1/{locale}/...`). No se usa `Accept-Language` ni se persiste una preferencia de idioma; el selector ES/EN es una navegación completa a la otra shell.
+- Cada shell lleva su propio `<title>`, descripción, canonical, `hreflang` (`es`, `en`, `x-default`), Open Graph/Twitter y JSON-LD; el sitemap lista `/` y `/en` con `hreflang` recíproco.
+- No duplicar la resolución de locale entre capas.
 - No traducir nombres de marcas/tecnologías innecesariamente.
 
 ---
@@ -779,9 +788,9 @@ base de desarrollo. La evidencia de rutas, Caddy y smoke manual está en
 `docs/testing/PHASE_3_VERIFICATION.md`; el registro equivalente de Fase 4 está
 en `docs/testing/PHASE_4_VERIFICATION.md`.
 
-### Runtime productivo (Fase 11, pendiente)
+### Runtime productivo (Fase 11, implementado)
 
-El entorno anterior es exclusivamente de desarrollo/pruebas. El runtime productivo es un artefacto separado que el repositorio crea en Fase 11: Dockerfiles productivos y `compose.production.yaml` portable, con el gateway Caddy interno como único puerto publicado (bind configurable, default `127.0.0.1:8000`), MySQL solo en red privada, volúmenes persistentes, restart policies y healthchecks reales. Se verifica levantándolo localmente antes de cualquier release. El contrato detallado vive en `docs/DEPLOYMENT.md`; el override específico del VPS pertenece a operaciones y nunca a este repositorio.
+El entorno anterior es exclusivamente de desarrollo/pruebas. El runtime productivo es un artefacto separado que el repositorio creó en Fase 11 (existe desde `v0.9.0`): Dockerfiles productivos y `compose.production.yaml` portable, con el gateway Caddy interno como único puerto publicado (bind configurable, default `127.0.0.1:8000`), MySQL solo en red privada, volúmenes persistentes, restart policies y healthchecks reales. Se verifica levantándolo localmente antes de cualquier release. El contrato detallado vive en `docs/DEPLOYMENT.md`; el override específico del VPS pertenece a operaciones y nunca a este repositorio.
 
 ---
 
@@ -823,10 +832,9 @@ El análisis estático del API usa Larastan (`~3.16.0`, PHPStan 2.x) en `api/php
 > Compose, validación de las dos configuraciones Caddy y build de las tres
 > imágenes productivas.
 >
-> **Todavía no ejecuta lint, format check, auditorías de dependencias ni
-> escaneo de secretos por contenido**, porque no existen esos contratos en el
-> repositorio y no se agregó tooling nuevo solo para completar la lista.
-> Corresponden a Fases 9 y 10, que siguen OPEN.
+> En ese momento no ejecutaba lint, format check, auditorías de dependencias ni
+> escaneo de secretos por contenido; esos contratos se agregaron después en la
+> rama de `v1.0.0` (nota siguiente).
 
 > **Definición actual de CI (Fase 10, rama `feat/v1.0.0-release-readiness`).**
 > `.github/workflows/ci.yml` define además: oxlint, Pint, Larastan nivel 1,
@@ -840,8 +848,28 @@ El análisis estático del API usa Larastan (`~3.16.0`, PHPStan 2.x) en `api/php
 > solo si el job falla (7 días); el spec de administración desactiva trazas,
 > video y capturas para no filtrar la contraseña desechable.
 >
-> **Estado real: definido, aún no ejecutado en GitHub (push pendiente).** Hasta
-> que corra y quede verde no debe afirmarse que CI pasa.
+> **Estado real (2026-12-11).** El workflow corrió en GitHub sobre la rama con
+> los seis trabajos en verde (`Repository contract`, `Frontend`, `Runtime
+> end-to-end`, `Backend`, `Production runtime`, `Security scan`; por ejemplo las
+> ejecuciones `48572166846` y `48671876071`). Una ejecución verde de una
+> rama no sustituye la CI del commit de merge a `main`, que se verifica en la
+> Fase 11 de la release.
+>
+> **Tooling de calidad y seguridad (v1.0.0).**
+>
+> | Área | Herramienta | Detalle |
+> |---|---|---|
+> | Lint web | oxlint `1.97.0` | `pnpm lint` con `--deny-warnings` |
+> | Formato API | Laravel Pint | `vendor/bin/pint --test`, preset `laravel` |
+> | Análisis estático API | Larastan `~3.16.0` | **nivel 1**; el nivel 5 (objetivo inicial) da 295 hallazgos y se acepta el nivel 1 como deuda a revisar después de `v1.0.0` |
+> | E2E y estados | Playwright `1.65.2` | proyectos `chromium`, `firefox`, `webkit`, `mobile-chromium`, `mobile-webkit`; en CI solo `chromium` y `mobile-chromium` |
+> | Accesibilidad | `@axe-core/playwright` `4.14.1` | WCAG 2.2 A/AA; el texto sobre la escena no es evaluable por axe |
+> | Runtime E2E | `infra/validation/e2e-runtime.sh` | pila de producción desechable `portfolio-v1-e2e` con contenido sintético |
+> | Secretos | gitleaks `v8.30.1` | historial completo en el job `Security scan` |
+> | Auditorías | `composer audit --locked`, `pnpm audit --audit-level high` | job `Security scan` |
+>
+> Firefox, WebKit y WebKit móvil se ejecutan solo en local (limitación aceptada
+> por Luciano); el WebKit de Playwright no es Safari.
 
 El workflow de release, disparado por un tag versionado sobre `main`, publica las imágenes productivas en GHCR identificables por versión y commit SHA, y sus digests quedan registrados en `docs/DEPLOYMENT.md`.
 
@@ -894,6 +922,15 @@ La Fase 3 creó el entorno Compose completo de desarrollo/pruebas y límites com
 - Gateway enlazado a loopback del host.
 - Caddy global, UFW, Cloudflare y DNS administrados por operaciones, fuera de este repo.
 - Imágenes de release sin secretos.
+
+Endurecimiento de aplicación de v1.0.0 (evidencia en `docs/security/SECURITY_CHECKLIST.md`):
+
+- Cookie de sesión `Secure` por defecto (`SESSION_SECURE_COOKIE`, `true` en `compose.production.yaml`); los navegadores la aceptan sobre `http://127.0.0.1` (loopback), Safari puede rechazarla en HTTP plano.
+- Política de contraseñas de administración (`AppSupportAdminPasswordPolicy`: mínimo 12 caracteres, máximo 72 bytes, distinta del correo) y rotación con `php artisan portfolio:reset-admin-password <email>` (interactivo, invalida las sesiones de ese usuario).
+- Errores de producción sin clase, ruta, SQL ni secretos; las notificaciones de Filament no exponen el mensaje interno de las excepciones (solo excepciones curadas); el servidor Apache oculta su identidad.
+- Subidas: tipo detectado por contenido, extensión derivada del MIME, nombres UUID y reglas de subida temporal de Livewire (`docs/security/FILE_SECURITY.md`).
+- Límite de la API pública de 300 peticiones/min por IP y de 30/min para descargas de CV; la IP real del cliente tras Cloudflare debe verificarse antes del go-live (`docs/DEPLOYMENT.md`).
+- Scripts de backup/restore de datos de aplicación (`infra/backup/`), probados en proyectos desechables.
 
 ### Content-Security-Policy del frontend
 

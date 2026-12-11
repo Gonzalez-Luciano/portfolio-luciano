@@ -8,6 +8,8 @@ Este documento describe el contrato de aplicación y de release que el repositor
 >
 > **Excepción de roadmap autorizada (2026-09-22).** `v0.9.0` se produjo por decisión humana explícita de Luciano para publicar el portfolio antes de cerrar los gates normales, porque lo necesita en su CV. **Fase 9 (seguridad y endurecimiento) y Fase 10 (pruebas y control de calidad) permanecen OPEN**; sus tareas no se marcaron como hechas. `v0.9.0` es una release desplegable y funcional, no el cierre del roadmap. `v1.0.0` queda reservada para cuando Fases 9 y 10 estén completas y la imagen social final esté integrada. Ver `ROADMAP.md`, sección de la excepción.
 
+> **Estado de `v1.0.0` (2026-12-11): release candidate en preparación, aún no publicada.** La rama `feat/v1.0.0-release-readiness` (PR en borrador #3) cierra en el repositorio las Fases 9 y 10 y la integración de la imagen social; ver el handoff de `v1.0.0` más abajo y `ROADMAP.md`. Mientras no exista el tag, el GitHub Release ni las imágenes GHCR, **operaciones no debe desplegar `v1.0.0`**: los digests de esa release se registran únicamente tras su publicación. La versión anterior publicada sigue siendo `v0.9.2`.
+
 La secuencia de responsabilidad es:
 
 1. Fases 0–10 completan funcionalidad, pruebas y seguridad.
@@ -505,7 +507,106 @@ Reglas:
 | `v0.9.2` | `bca7fb296e13219f40c2c73392e970e2f1101641` | `ghcr.io/gonzalez-luciano/portfolio-api:v0.9.2` | `sha256:003328d0a31d581a58d5fb76cce3e5a18f136202923c99835ad28996073ad5a5` | Schema hasta `2026_09_15_000005_add_location_to_profiles` (sin cambios desde `v0.9.0`) |
 | `v0.9.2` | `bca7fb296e13219f40c2c73392e970e2f1101641` | `ghcr.io/gonzalez-luciano/portfolio-gateway:v0.9.2` | `sha256:1c15da8f1a3d8bd4b3a398840f0d50263a402030c0a54afa3206d16714d1c576` | — |
 
+| `v1.0.0` | se registra tras la publicación | `ghcr.io/gonzalez-luciano/portfolio-web:v1.0.0` | se registran tras la publicación | Sin migraciones nuevas: schema hasta `2026_09_15_000005_add_location_to_profiles` (sin cambios desde `v0.9.0`) |
+| `v1.0.0` | se registra tras la publicación | `ghcr.io/gonzalez-luciano/portfolio-api:v1.0.0` | se registran tras la publicación | Sin migraciones nuevas (igual que arriba) |
+| `v1.0.0` | se registra tras la publicación | `ghcr.io/gonzalez-luciano/portfolio-gateway:v1.0.0` | se registran tras la publicación | — |
+
+Las tres filas de `v1.0.0` son un marcador: esa release todavía no existe y no hay digests que desplegar.
+
 MySQL no se versiona con la release: usa la imagen oficial `mysql:8.4.13`.
+
+## Handoff operativo de `v1.0.0`
+
+**Estado: pendiente de publicación.** Este handoff describe lo que contiene la rama de la release candidate para que operaciones lo conozca de antemano. No es un permiso de deployment: operaciones despliega solo una release ya publicada, por digest exacto, y este documento se completa con esos digests después del tag. Ningún valor real de secreto aparece aquí. El repositorio no ejecuta nada de esto.
+
+### Identidad de la release
+
+- Tag: `v1.0.0` (anotado, sobre el commit de merge a `main`; **aún no creado**).
+- Commit: se registra tras la publicación.
+- GitHub Release: se registra tras la publicación.
+- Imágenes (los tags `v1.0.0` y `sha-<commit>` deben resolver al mismo digest; desplegar por digest):
+
+```text
+ghcr.io/gonzalez-luciano/portfolio-web     @ sha256:<se registran tras la publicación>
+ghcr.io/gonzalez-luciano/portfolio-api     @ sha256:<se registran tras la publicación>
+ghcr.io/gonzalez-luciano/portfolio-gateway @ sha256:<se registran tras la publicación>
+```
+
+El `.env.production.example` todavía referencia `v0.9.0` en `WEB_IMAGE`/`API_IMAGE`: es un ejemplo, y producción fija los digests de `v1.0.0` en el override de operaciones.
+
+### Cambios desde `v0.9.2`
+
+Fuente de verdad de cada punto: `docs/testing/V1_*.md`, `docs/security/*` y `ROADMAP.md`.
+
+- **Imagen social.** Tarjeta `1200 × 630` aprobada por Luciano; las shells `/` y `/en` emiten `og:image` y `twitter:image`; el build exige la tarjeta (`verify:build --require-social`).
+- **Seguridad de dependencias y de imágenes base.** Composer 69 advisorías a 0 y pnpm 10 a 0; PHP `8.5.13`, Caddy `2.11.9`, Node `24.23.0` (solo build) y **MySQL `8.4.13`** (antes `8.4.11`).
+- **Cabeceras y CSP.** El gateway y el runtime web emiten `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` y `Cross-Origin-Opener-Policy`; los documentos del frontend llevan una CSP sin `unsafe-inline`/`unsafe-eval`; el panel solo lleva `frame-ancestors`, `object-src` y `base-uri` (Livewire/Alpine necesitan `eval`). Sin HSTS en el gateway (ver abajo).
+- **Sesión y administración.** Cookie de sesión `Secure` por defecto (`SESSION_SECURE_COOKIE`), política de contraseñas, comando `portfolio:reset-admin-password`, notificaciones de Filament sin mensajes internos, identidad de Apache oculta, reglas de subida temporal de Livewire.
+- **Límite de la API pública.** 300 peticiones/min por IP (antes 60) y almacén `limiter` (`DeadlockRetryingDatabaseStore`) que evita respuestas 500 por deadlock en cargas paralelas (hallazgo D-1).
+- **Escena de scroll.** El banco de frames WebCodecs queda desactivado (`FRAME_BANK_ENABLED = false`; diferido a `v1.0.1`): la escena usa solo `video.currentTime` y el MP4 ya no se descarga dos veces; `/media/*` sale con `Cache-Control: public, max-age=86400` y nombres sin hash, por lo que **reemplazar un archivo de `web/public/media` exige renombrarlo** (p. ej. `-v4` a `-v5`) y actualizar su referencia, o los navegadores seguirán sirviendo la copia en caché hasta 24 h. El bucle de animación es bajo demanda (sin trabajo en reposo ni con la pestaña oculta).
+- **Analítica.** Con la analítica apagada, `/runtime-config.json` responde `200` con `{}` y `Cache-Control: no-store` (antes `404`). Contrato del tracker en `docs/runbooks/UMAMI.md`.
+- **Backup/restore.** `infra/backup/backup.sh` y `restore.sh` con prueba de punta a punta.
+- **Herramientas de verificación** (no afectan el runtime): oxlint, Pint, Larastan nivel 1, Playwright, axe, gitleaks y las auditorías en CI.
+
+### Esquema
+
+Sin cambios. No hay migraciones nuevas desde `v0.9.2`: la última sigue siendo `2026_09_15_000005_add_location_to_profiles`. El almacén `limiter` reutiliza la tabla `cache` existente. No hay cambios de contenido: no hay importación inicial ni seeders en el upgrade.
+
+### Variables nuevas o modificadas
+
+| Variable | Dónde | Detalle |
+|---|---|---|
+| `SESSION_SECURE_COOKIE` | servicio `api`; opcional, default `true` | La cookie de sesión del panel es `Secure`. Producción termina TLS en el Caddy global, así que el default es correcto; poner `false` solo para comprobaciones HTTP en un host que no sea loopback (los navegadores aceptan `Secure` sobre `http://127.0.0.1`, Safari puede rechazarla). |
+| `CACHE_LIMITER_STORE` | servicio `api`; fijado en `compose.production.yaml` (`limiter`) | No es un ajuste de operaciones: no sobrescribirlo. |
+| `UMAMI_TRACKER_URL`, `UMAMI_WEBSITE_ID` | servicio `web`; públicas, sin cambio de contrato | Ambas válidas o analítica OFF (ver abajo). |
+
+Las demás variables no cambian. `TRUSTED_PROXIES` mantiene su valor por defecto.
+
+### Upgrade desde la versión que operaciones tenga desplegada
+
+Se asume `v0.9.2` como punto de partida (la última release publicada antes de esta). Si producción todavía corre una versión anterior, aplicar primero el handoff de esa versión; el repositorio no conoce el estado real del VPS.
+
+> **Prohibido en este upgrade:** `php artisan migrate` (no hay migraciones), `portfolio:import-initial-content`, seeders, `portfolio:bootstrap-admin`; borrar la base; recrear, borrar o resetear `mysql_data`, `api_private_media` o `api_public_media`.
+
+Ejecutado por operaciones, fuera del repositorio:
+
+1. Respaldar `mysql_data`, `api_private_media`, `api_public_media` y el override actual (puede apoyarse en `infra/backup/backup.sh` adaptado, ver "Procedimiento de backup y restore de datos de aplicación").
+2. Hacer checkout del tag `v1.0.0` y fijar en el override los tres digests de `v1.0.0`.
+3. Verificar que el override no conserve el bind mount temporal del gateway que `v0.9.2` ya hizo innecesario.
+4. Descargar y recrear `api`, `gateway` y `web`. **MySQL `8.4.13`:** `compose.production.yaml` pasa la imagen de `mysql:8.4.11` a `8.4.13` (parche dentro de la línea LTS 8.4). Operaciones decide si recrea `mysql` en este despliegue o lo difiere; si lo recrea, el volumen `mysql_data` se conserva y debe haber un backup previo. **El repositorio probó `8.4.13` desde volúmenes vacíos y con restore, no una actualización in-place de datos persistidos.**
+5. Verificar `/__gateway/health`, el humo (`infra/validation/smoke-production.sh`, 181 comprobaciones contra el runtime local de esta rama), un login real de administrador y las cabeceras de la tabla de abajo.
+
+### Rollback a `v0.9.2`
+
+1. Hacer checkout del tag `v0.9.2` y restaurar en el override los digests de `v0.9.2`.
+2. Recrear `api`, `gateway` y `web`.
+
+Sin restore de base de datos: `v1.0.0` no cambia el esquema. Si en el upgrade se recreó `mysql` con `8.4.13`, volver a `8.4.11` con datos ya abiertos por `8.4.13` es una decisión aparte de operaciones, no forma parte del rollback de aplicación y el repositorio no lo probó (el camino seguro ante un problema de datos es restaurar un backup). La media escrita por `v1.0.0` usa el mismo layout. Un rollback de aplicación no implica rollback de datos (ver "Contrato de rollback").
+
+### Cabeceras y HSTS (responsabilidades)
+
+- **Repositorio (gateway y runtime web):** las cabeceras base y las CSP descritas arriba; ninguna se emite dos veces.
+- **Operaciones (borde):** `Strict-Transport-Security` en Cloudflare y/o el Caddy global (recomendación de la sección "Cabeceras de seguridad y HSTS"), y comprobar que ninguna cabecera salga duplicada entre el borde y el gateway.
+- **Verificación previa al go-live (obligatoria):** la checklist "IP real del cliente" de este documento, porque el límite es 300/min por IP.
+
+### Comando de rotación de contraseña de administrador
+
+`php artisan portfolio:reset-admin-password <email>` ejecutado dentro del contenedor `api` con un TTY real (`docker compose ... exec -it -u www-data api php artisan portfolio:reset-admin-password <email>`; sin TTY el comando se niega y no cambia nada). Pide la contraseña nueva (y su confirmación) de forma interactiva y oculta, aplica la política (mínimo 12 caracteres, máximo 72 bytes, distinta del correo), invalida las sesiones de ese administrador y no imprime ni registra secretos. Debe usarse para rotar la credencial inicial del administrador del entorno publicado (Fase 12).
+
+### Backup y restore
+
+`infra/backup/backup.sh` y `infra/backup/restore.sh` están descritos en "Procedimiento de backup y restore de datos de aplicación" y verificados en `docs/testing/V1_BACKUP_RESTORE.md` (54 PASS / 0 FAIL en proyectos desechables). Solo aceptan proyectos `portfolio-v1-*` salvo que operaciones fije deliberadamente `PORTFOLIO_BACKUP_ALLOW_ANY_PROJECT=1`; la agenda, la retención, la copia externa y el restore real son de operaciones.
+
+### Umami y Search Console
+
+- **Umami.** El portfolio no incluye el servicio Umami: solo el contrato del tracker (`docs/runbooks/UMAMI.md`) y las variables `UMAMI_TRACKER_URL`/`UMAMI_WEBSITE_ID`. El servicio y su runbook operativo viven en un repositorio privado de infraestructura (`Gonzalez-Luciano/luciano-vps-infra`). Hostname previsto: `analytics.lucianogonzalez.dev`. Sin ambas variables válidas la analítica queda OFF sin afectar el sitio. La activación y la ingestión real en producción son de operaciones (Fase 12); Luciano verificó el contrato localmente (`docs/testing/V1_UMAMI_LOCAL.md`).
+- **Search Console.** La preparación del repositorio está lista (`docs/runbooks/SEARCH_CONSOLE.md`, `docs/testing/V1_INDEXATION.md`). La verificación externa de Google **la hace Luciano después del deployment** de `v1.0.0` (decisión del 2026-12-11); el DNS TXT lo gestiona el flujo existente de DNS/Cloudflare, no este repositorio.
+
+### Limitaciones conocidas de la release
+
+- Fase 10: sin pruebas en Safari, iPhone ni Chrome Android reales; Firefox y WebKit se prueban solo localmente; Larastan está en nivel 1; el contraste de píxeles de la escena no se verifica en CI (ver `docs/testing/V1_ERROR_REPORT.md`).
+- Los hallazgos `OPTIONAL` de la revisión de seguridad (O1 a O12) y los defectos menores diferidos están listados en `docs/testing/V1_ERROR_REPORT.md`; ninguno es un BLOCKER.
+- La implementación correcta de WebCodecs se difiere a `v1.0.1`.
 
 ## Handoff operativo de `v0.9.2`
 
@@ -897,7 +998,9 @@ Después del deployment, el checklist de Search Console se limita a verificar
 el dominio, enviar el sitemap, inspeccionar URLs y observar la indexación. Los
 tokens, cambios DNS y el envío real permanecen fuera de Fase 8 y del repositorio.
 
-El procedimiento completo está en `docs/runbooks/SEARCH_CONSOLE.md`; la preparación local del repositorio (grupo de indexación del smoke) está registrada en `docs/testing/V1_INDEXATION.md`. Ninguno afirma indexación.
+El procedimiento completo está en `docs/runbooks/SEARCH_CONSOLE.md`; la preparación local del repositorio (grupo de indexación del smoke) está registrada en `docs/testing/V1_INDEXATION.md`. Ninguno afirma indexación. Luciano difirió la verificación externa a después del deployment de `v1.0.0` (2026-12-11).
+
+**Actualización v1.0.0 (Umami).** El servicio Umami y su runbook operativo se mantienen en el repositorio privado `Gonzalez-Luciano/luciano-vps-infra`, no en este; el portfolio conserva únicamente el contrato del tracker (`docs/runbooks/UMAMI.md`). Hostname previsto del proveedor: `analytics.lucianogonzalez.dev`. Los requisitos de arriba (imagen fijada, PostgreSQL, secretos y backups separados) siguen siendo responsabilidad de operaciones.
 
 ## Contrato de rollback
 

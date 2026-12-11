@@ -11,7 +11,7 @@ Estados: `Cubierto (evidencia)`, `Cubierto por decisión de política de Luciano
 | 1 | Revisar autenticación del panel | `User::canAccessPanel` exige `is_admin`; `api/tests/Feature/Admin/PanelAccessTest.php` (invitado redirigido, no administrador 403); `AdminAccessHardeningTest` (logout invalida la sesión, intentos de login fallidos limitados); cookie de sesión `Secure` en producción (`ef4a280`, `SessionCookieConfigurationTest`) | Cubierto (evidencia) |
 | 2 | Desactivar registro público | `AdminAccessHardeningTest::test_public_registration_is_not_available` y `test_password_reset_is_not_available` (404); el panel solo declara `->login()` | Cubierto (evidencia) |
 | 3 | Rate limiting | `public-api` 300/min y `cv-download` 30/min por IP (`api/app/Providers/AppServiceProvider.php`). Prueban el 429: `ApiVersionTest::test_public_api_limiter_returns_the_rate_limited_error_contract` y `CvDownloadTest::test_the_cv_download_limiter_throttles_after_thirty_requests_per_minute`; login de Filament: `AdminAccessHardeningTest::test_repeated_failed_logins_are_throttled` | Cubierto (evidencia) |
-| 4 | CORS por dominio | `api/config/cors.php`: `paths=api/*`, solo `GET`, origen único `APP_URL`, sin credenciales. No existe test de cabeceras CORS ni de preflight | Parcial (falta test de CORS/preflight; la Task C9 lo cierra) |
+| 4 | CORS por dominio | `api/config/cors.php`: `paths=api/*`, solo `GET`, origen único `APP_URL`, sin credenciales. `api/tests/Feature/Api/V1/PublicApiCorsTest.php` (Fase C, C9): preflight desde el origen permitido, origen ajeno nunca reflejado ni `*`, preflight POST no permitido, sin `Access-Control-Allow-Credentials` | Cubierto (evidencia) |
 | 5 | Validación de archivos | Detección de MIME por contenido, extensión derivada del MIME, nombre generado por UUID: `docs/security/FILE_SECURITY.md`; `api/tests/Feature/Assets/UploadSecurityTest.php`; `8631fb6`, `a05c2f3` (subidas temporales de Livewire limitadas a tipos permitidos) | Cubierto (evidencia); riesgos residuales abajo |
 | 6 | Límites de tamaño | `UploadSecurityTest` (máximo exacto aceptado, +1 byte rechazado, archivo vacío rechazado), límite de subida temporal de Livewire (`a05c2f3`), `FILE_SECURITY.md` §2 | Cubierto (evidencia) |
 | 7 | Sanitización | Validación de servidor en dominio/Filament, salida JSON por API Resources, el front no usa `innerHTML` ni `dangerouslySetInnerHTML` (`grep` en `web/src`: sin resultados), nombres de archivo nunca provienen del cliente. No hay una suite dedicada de XSS/HTML | Parcial (sin test específico de sanitización de HTML; el contenido lo edita solo el administrador) |
@@ -33,8 +33,8 @@ Estados: `Cubierto (evidencia)`, `Cubierto por decisión de política de Luciano
 
 | Estado | Ítems |
 |---|---|
-| Cubierto (evidencia) | 1, 2, 3, 5, 6, 9, 11 (app), 12, 13, 14, 16, 17, 18 (app) = 13 |
-| Parcial | 4, 7, 8, 15 = 4 |
+| Cubierto (evidencia) | 1, 2, 3, 4, 5, 6, 9, 11 (app), 12, 13, 14, 16, 17, 18 (app) = 14 |
+| Parcial | 7, 8, 15 = 3 |
 | Cubierto por decisión de política de Luciano (2026-12-09) | 19, 20 = 2 |
 | Pendiente de evidencia manual de Luciano | 10 = 1 |
 | Fuera del repositorio (operaciones) | Componentes de 8 (HSTS), 11 (backup real), 15 (retención), 18 (Cloudflare Access): anotados dentro de las filas |
@@ -56,4 +56,4 @@ Estados: `Cubierto (evidencia)`, `Cubierto por decisión de política de Luciano
 5. **Sin Dependabot/Renovate.** La actualización de dependencias es manual; el job `security` de CI solo detecta advisorías.
 6. **HSTS en el borde.** Lo configura operaciones (Cloudflare/Caddy global), no este repositorio.
 7. **Logs y retención.** El log de aplicación contiene el mensaje original de las excepciones (host/usuario de BD, rutas). Su acceso, rotación y retención son de operaciones.
-8. **Sin test de CORS.** Cierra la Task C9.
+8. ~~Sin test de CORS.~~ Cerrado por `PublicApiCorsTest` (Fase C, C9).

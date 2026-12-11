@@ -82,7 +82,7 @@ No se rellenó ninguna celda de resultado.
 
 ## 5. Estado del hito
 
-Gate de la Fase C: pendiente de la revisión independiente y de la verificación manual de Luciano. Nada se subió a GitHub: el CI está definido pero no ejecutado.
+Gate de la Fase C: **aprobado por Luciano el 2026-12-10**, con sus decisiones sobre los hallazgos (ver 6.1: P-1 `200` `{}`, P-2 300/min con verificación de IP real obligatoria, A-1 banco de frames desactivado con WebCodecs diferido a v1.0.1, A-2 corregido, Larastan nivel 1 y Firefox/WebKit fuera de CI aceptados) y con F-1 cerrado por su verificación visual ("Se ve bien, no hace falta un cambio."). La revisión independiente (Opus) precedió al gate. Luciano no registró veredictos fila por fila de la lista manual de la sección 4: la aprobación fue general, y las casillas de esa tabla siguen vacías a propósito. El push y el PR en borrador (#3) se autorizaron después; el CI corrió en GitHub (ver 6.4 y `docs/ARCHITECTURE.md`, "CI y release").
 
 ## 6. Ola de correcciones (2026-12-10)
 
@@ -141,7 +141,7 @@ Ejecución `48544754978` sobre `b809be8`: verde, 6/6 trabajos.
 
 ### 6.5 Cifras actualizadas
 
-Sin `test.fixme` (0); humo 165 (antes 161; 163 antes de P-1); E2E de runtime 108 (antes 104); Vitest 150 (antes 132); la carga de página hace 6 peticiones a la API (antes se estimaban ~7). Las tablas de las secciones 2 en adelante conservan las cifras de C11 como histórico.
+Sin `test.fixme` (0); humo 165 (antes 161; 163 antes de P-1); E2E de runtime 108 (antes 104); Vitest 150 (antes 132; 155 tras la Fase D); la carga de página hace 6 peticiones a la API (antes se estimaban ~7). Las tablas de las secciones 2 en adelante conservan las cifras de C11 como histórico.
 
 ### 6.6 Estado
 

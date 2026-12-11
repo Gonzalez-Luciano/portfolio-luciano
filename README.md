@@ -352,6 +352,55 @@ Backup y restore de los datos de aplicación (MySQL y media): `infra/backup/back
 
 La analítica opcional se activa fijando `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` y reiniciando el contenedor `web`: la imagen y su digest no cambian. Si falta cualquiera de los dos, o son inválidos, la analítica queda OFF y `/runtime-config.json` responde `200` con el cuerpo `{}`; en ambos casos con `Cache-Control: no-store`. El contrato con el proveedor Umami (variables, tracker, eventos, pruebas `pnpm e2e:umami`) está en `docs/runbooks/UMAMI.md`; el servicio Umami y su configuración viven en un repositorio privado de infraestructura (`Gonzalez-Luciano/luciano-vps-infra`), no en este.
 
+## Verificación de calidad y seguridad (v1.0.0)
+
+Comandos que usa la rama de `v1.0.0` y que CI replica en `.github/workflows/ci.yml`. Todos corren en local; ninguno toca producción ni el VPS. Los resultados y sus límites están en `docs/testing/V1_QA_MATRIX.md`.
+
+Frontend (desde `web/`, con `pnpm install --frozen-lockfile` hecho y los navegadores instalados con `pnpm exec playwright install`):
+
+```bash
+pnpm lint                              # oxlint --deny-warnings
+pnpm typecheck                         # tsc --noEmit (app y e2e)
+pnpm test:run                          # Vitest
+pnpm build && pnpm verify:build -- --require-social
+pnpm e2e:states                        # estados con API simulada (Playwright, sobre vite preview del build)
+pnpm exec playwright test e2e/states.spec.ts e2e/a11y.spec.ts e2e/motion.spec.ts --project=chromium --project=mobile-chromium   # lo que corre CI; sin --project corre los cinco proyectos
+pnpm e2e:runtime                       # contra el runtime de producción local (ver arriba)
+pnpm render:social                     # herramienta manual: regenera la tarjeta 1200x630 (docs/design/social/)
+```
+
+Backend (en el perfil `test`, contra MySQL real; el volumen `vendor` empieza vacío, por eso el `composer install` previo):
+
+```bash
+docker compose --profile test run --rm api-test composer install --no-interaction --no-progress
+docker compose --profile test run --rm api-test vendor/bin/pint --test
+docker compose --profile test run --rm api-test vendor/bin/phpstan analyse --no-progress --memory-limit=1G   # Larastan nivel 1
+docker compose --profile test run --rm api-test php artisan test
+```
+
+Auditorías y secretos (los mismos comandos que el job `Security scan`):
+
+```bash
+docker run --rm -v "$PWD/api:/app" -w /app composer:2.10.2 composer audit --locked --no-interaction
+(cd web && pnpm audit --audit-level high)
+docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo   -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact --no-banner --exit-code 1
+```
+
+Scripts de `infra/validation/` y `infra/backup/` (siempre sobre proyectos Compose descartables, nunca sobre producción):
+
+| Script | Para qué |
+|---|---|
+| `node infra/validation/validate-repository.mjs` | Contrato del repositorio y del entorno. |
+| `bash infra/validation/test-web-entrypoint.sh` | Entrypoint del runtime web (origen de analítica y CSP). |
+| `bash infra/validation/seed-synthetic.sh <proyecto>` | Contenido sintético publicado (con foto, imagen, ícono y CV de prueba) en una pila `portfolio-v1-*`. |
+| `bash infra/validation/smoke-production.sh <url>` | Humo del contrato HTTP del runtime (181 comprobaciones contra un runtime local de esta rama). |
+| `bash infra/validation/limiter-burst.sh <proyecto> [rondas] [paralelas]` | Regresión de concurrencia del limitador de la API (solo en pilas propias). |
+| `bash infra/validation/e2e-runtime.sh [--keep]` | Playwright contra `portfolio-v1-e2e` (puerto 28300). |
+| `bash infra/validation/backup-restore-test.sh` | Prueba de punta a punta de `infra/backup/backup.sh` y `restore.sh`. |
+| `pnpm e2e:umami` (en `web/`) | Ingestión de analítica contra una instancia Umami local descartable; requiere `UMAMI_E2E=1` y las variables de `docs/runbooks/UMAMI.md`. No corre en CI ni en `pnpm e2e`. El servicio Umami vive en un repositorio privado de infraestructura. |
+
+Comando de administración nuevo: `php artisan portfolio:reset-admin-password <email>` (ver el bootstrap de arriba).
+
 ## Contexto de producción
 
 El portfolio se ejecuta en un VPS Linux de OVHcloud junto con otros proyectos Dockerizados. **Producción fue desplegada por operaciones, fuera de este repositorio; los deployments posteriores siguen a cargo del flujo operativo `vps_ops_claude`.**
