@@ -10,7 +10,12 @@ final class EditorialMutationContext
 
     private int $aggregateDepth = 0;
 
-    /** @template T @param Closure(): T $callback @return T */
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
     public function run(Closure $callback): mixed
     {
         $this->depth++;
@@ -27,7 +32,12 @@ final class EditorialMutationContext
         return $this->depth > 0;
     }
 
-    /** @template T @param Closure(): T $callback @return T */
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
     public function runAggregate(Closure $callback): mixed
     {
         $this->aggregateDepth++;

@@ -277,6 +277,14 @@ const mysqlImage = production.match(/^ {4}image: (mysql:[^\s]+)$/m)?.[1];
 assert.ok(mysqlImage, 'Production MySQL must declare an official image');
 assert.match(mysqlImage, /^mysql:\d+\.\d+\.\d+$/, 'Production MySQL must be pinned to a patch version');
 
+// The rate limiter must use the deadlock-retrying database store: on the plain
+// database store the parallel calls of one page load deadlocked into HTTP 500.
+assert.match(
+  production,
+  /^ {6}CACHE_LIMITER_STORE: limiter$/m,
+  'compose.production.yaml must pin CACHE_LIMITER_STORE to the deadlock-retrying limiter store',
+);
+
 // Debug output must never be enabled for a production container.
 assert.match(production, /^ {6}APP_DEBUG: "false"$/m, 'APP_DEBUG must be false in production');
 assert.doesNotMatch(production, /^ {6}APP_ENV: (?!production$)/m, 'APP_ENV must be production');
@@ -300,6 +308,18 @@ for (const variable of ['APP_KEY', 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD']) {
     `${variable} must stay a placeholder in .env.production.example`,
   );
 }
+// The admin session cookie is Secure by default in production; the override
+// exists only for plain-HTTP loopback checks.
+assert.match(
+  production,
+  /^ {6}SESSION_SECURE_COOKIE: \$\{SESSION_SECURE_COOKIE:-true\}$/m,
+  'compose.production.yaml must default SESSION_SECURE_COOKIE to true',
+);
+assert.match(
+  productionExample,
+  /^# SESSION_SECURE_COOKIE=true$/m,
+  '.env.production.example must document SESSION_SECURE_COOKIE',
+);
 // Public analytics values are not secrets, and an absent value means OFF.
 for (const variable of ['UMAMI_TRACKER_URL', 'UMAMI_WEBSITE_ID']) {
   assert.match(productionExample, new RegExp(`^${variable}=$`, 'm'), `${variable} must ship empty`);
@@ -325,17 +345,43 @@ assert.match(productionCaddy, /@livewireTechnical/);
 assert.match(productionCaddy, /@livewireAssets/);
 assertLivewireAssetRouting(productionCaddy, 'production gateway');
 assert.match(productionCaddy, /copy_response 404/);
+// Baseline security headers: one top-level block, replace semantics (`>`) so an
+// upstream that already sets one (Laravel's CV nosniff) is never duplicated.
+for (const [name, value] of [
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Referrer-Policy', 'strict-origin-when-cross-origin'],
+  ['X-Frame-Options', 'DENY'],
+  ['Cross-Origin-Opener-Policy', 'same-origin'],
+]) {
+  assert.match(productionCaddy, new RegExp(String.raw`^\t\t>${name} "${value}"$`, 'm'), `Production gateway must set ${name}: ${value} with replace semantics`);
+}
+for (const feature of ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'serial', 'hid', 'bluetooth', 'midi', 'magnetometer', 'gyroscope', 'accelerometer', 'display-capture']) {
+  assert.match(productionCaddy, new RegExp(String.raw`>Permissions-Policy "[^"\n]*\b${feature}=\(\)`), `Permissions-Policy must deny ${feature}`);
+}
+assert.match(
+  productionCaddy,
+  /header >Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"/,
+  'Admin family must carry the restricted CSP',
+);
+assert.equal([...productionCaddy.matchAll(/import adminCsp/g)].length, 3, 'Admin CSP must cover /admin, /filament and both Livewire families');
+assert.doesNotMatch(productionCaddy, /^\s*(?:header\s+)?>?Strict-Transport-Security/im, 'HSTS belongs to the TLS edge, not the internal gateway');
 assert.match(productionCaddy, /^\t@backendPublic path[^\n]*\/cv\/\*/m, 'The public backend matcher must cover /cv/*');
 
 // The static web runtime keeps the same runtime-config contract the Vite dev
-// server enforces: never cacheable, present or absent.
+// server enforces: always a 200 (`{}` when analytics is off), never cacheable.
 const webRuntimeCaddy = read('infra/docker/web/Caddyfile');
 assert.match(webRuntimeCaddy, /handle \/runtime-config\.json/);
 assert.equal(
   [...webRuntimeCaddy.matchAll(/Cache-Control "no-store"/g)].length,
   2,
-  'Both the present and the absent runtime configuration must be no-store',
+  'The runtime configuration (200 {} when analytics is off, umami JSON when on) and its defensive 404 fallback must all be no-store',
 );
+const webEntrypointOff = read('infra/docker/web/entrypoint.sh');
+assert.match(webEntrypointOff, /printf '\{\}\\n'/, 'Analytics OFF must write the empty object {} (P-1)');
+assert.doesNotMatch(webEntrypointOff, /rm -f "\$target"/, 'Analytics OFF must not remove runtime-config.json (P-1)');
+assert.match(runtimeConfigPlugin, /statusCode = 200/, 'The dev server must answer 200 {} when analytics is off (P-1)');
+assert.doesNotMatch(runtimeConfigPlugin, /existsSync\(resolve\(server\.config\.publicDir, 'runtime-config\.json'\)\)\) \{\s*response\.statusCode = 404/, 'The dev server must not 404 runtime-config.json (P-1)');
+assert.match(webRuntimeCaddy, /handle \/media\/\*\s*\{\s*header Cache-Control "public, max-age=86400"/, 'Scroll media must carry a moderate Cache-Control (A-1)');
 assert.match(webRuntimeCaddy, /status 404/, 'Missing frontend files must return a real 404');
 
 // The materialization never writes a partial configuration and never bakes the
@@ -343,8 +389,23 @@ assert.match(webRuntimeCaddy, /status 404/, 'Missing frontend files must return 
 const webEntrypoint = read('infra/docker/web/entrypoint.sh');
 assert.match(webEntrypoint, /UMAMI_TRACKER_URL/);
 assert.match(webEntrypoint, /UMAMI_WEBSITE_ID/);
-assert.match(webEntrypoint, /rm -f "\$target"/, 'An incomplete configuration must remove the file');
+assert.match(webEntrypoint, /analytics_off\(\) \{[\s\S]*?printf '\{\}/, 'An incomplete configuration must write the empty object {}');
 assert.match(webEntrypoint, /mv "\$temporary" "\$target"/, 'The configuration must be written atomically');
+
+// Frontend CSP: built by the entrypoint, read at runtime by the web server, set
+// on shells and on the 404 document, never with inline/eval exceptions.
+assert.match(webEntrypoint, /PORTFOLIO_CSP_ANALYTICS_ORIGIN/, 'The entrypoint must export the analytics origin for the CSP');
+assert.doesNotMatch(webEntrypoint, /unsafe-(?:inline|eval)/, 'The frontend CSP must not allow unsafe-inline or unsafe-eval');
+assert.match(webRuntimeCaddy, /header Content-Security-Policy "\{env\.PORTFOLIO_CSP\}"/, 'The web runtime must read the CSP from the environment at runtime');
+assert.match(webRuntimeCaddy, /@shell path.*\/404\.html/, 'The 404 document must carry the CSP');
+assert.ok(webRuntimeCaddy.includes('import documentCsp'), 'Frontend documents must import the CSP');
+assert.match(productionCaddy, /@frontendPublic path.*\/theme-init\.js.*\/noscript\.css/, 'The gateway must route the externalized theme script and noscript stylesheet');
+for (const shell of ['web/index.html', 'web/en/index.html']) {
+  const html = read(shell);
+  assert.match(html, /<script src="\/theme-init\.js"><\/script>/, `${shell} must load the pre-paint theme script from a same-origin file`);
+  assert.doesNotMatch(html, /<style[\s>]/i, `${shell} must not contain an inline style`);
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, `${shell} must not contain an inline script`);
+}
 
 const webProductionDockerfile = read('infra/docker/web/Dockerfile');
 assert.match(webProductionDockerfile, /pnpm build/, 'The production web image must build the SPA');
@@ -368,6 +429,23 @@ for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/release.y
   assert.doesNotMatch(content, /\bssh\b|scp |rsync|known_hosts|SSH_PRIVATE_KEY/i, `${workflow} must not access a server`);
   assert.doesNotMatch(content, /CLOUDFLARE/i, `${workflow} must not use Cloudflare credentials`);
   assert.doesNotMatch(content, /\/srv\b/, `${workflow} must not reference VPS paths`);
+}
+
+// Validation scripts and synthetic fixtures must never land in an image: every
+// production build context ignores infra/validation and no Dockerfile copies it.
+for (const ignore of [
+  'infra/docker/api/Dockerfile.production.dockerignore',
+  'infra/docker/web/Dockerfile.dockerignore',
+  'infra/docker/gateway/Dockerfile.dockerignore',
+]) {
+  assert.match(read(ignore), /^infra\/validation\/?$/m, `${ignore} must exclude infra/validation`);
+}
+for (const dockerfile of ['infra/docker/api/Dockerfile.production', 'infra/docker/web/Dockerfile', 'infra/docker/gateway/Dockerfile']) {
+  const copies = read(dockerfile).split(/\r?\n/).filter((line) => /^\s*(?:COPY|ADD)\s/i.test(line));
+  for (const line of copies) {
+    assert.doesNotMatch(line, /infra\/validation/, `${dockerfile} must not copy infra/validation`);
+    assert.doesNotMatch(line, /\s(?:\.|infra\/?)\s/, `${dockerfile} must not copy the whole context or infra/`);
+  }
 }
 
 console.log('Repository and environment contract pass.');

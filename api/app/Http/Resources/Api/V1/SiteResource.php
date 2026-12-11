@@ -3,13 +3,10 @@
 namespace App\Http\Resources\Api\V1;
 
 use App\Enums\ProfessionalLinkType;
-use App\Enums\SupportedLocale;
 use App\Enums\TechnologyCategory;
-use App\Models\SiteConfiguration;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin array{site: SiteConfiguration, locale: SupportedLocale, professional_links: iterable, expertise_areas: iterable, work_principles: iterable, education: iterable, languages: iterable, cv: ?array{url: string, label: string}} */
 final class SiteResource extends JsonResource
 {
     public function toArray(Request $request): array

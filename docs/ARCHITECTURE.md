@@ -11,11 +11,19 @@ Baseline de arquitectura del proyecto Portfolio.
 > interno se publica como imagen propia con su `Caddyfile.production` horneado
 > (`infra/docker/gateway/`). El backend productivo es una imagen separada de la
 > de desarrollo (`infra/docker/api/Dockerfile.production`). MySQL usa la imagen
-> oficial `mysql:8.4.11`. El stack portable vive en `compose.production.yaml`.
+> oficial `mysql:8.4.13`. El stack portable vive en `compose.production.yaml`.
 > Detalle completo y handoff en `docs/DEPLOYMENT.md`.
 >
 > La release `v0.9.0` se produce bajo una **excepción de orden autorizada**:
 > Fases 9 y 10 siguen OPEN. Ver `ROADMAP.md`.
+>
+> **`v1.0.0` (rama `feat/v1.0.0-release-readiness`, aún sin tag).** Las Fases 9 y
+> 10 se ejecutaron en la rama (ver `ROADMAP.md`). Versiones de runtime
+> verificadas en las imágenes de esa rama: PHP `8.5.13`, Laravel `13.46.0`,
+> Filament `5.12.5`, Livewire `4.4.12`, Caddy `2.11.9`, MySQL `8.4.13`, Node
+> `24.23.0` (solo etapa de build) y pnpm `11.20.0`. Las decisiones de v1.0.0
+> están en las secciones "Seguridad" (CSP, HSTS), "Almacén del limitador de
+> peticiones", "Escena de scroll con video" y "CI y release".
 
 Este documento describe la arquitectura interna del portfolio.
 
@@ -257,14 +265,18 @@ contenido administrado; sus metadatos SEO estáticos sí son correctos antes de
 JavaScript.
 
 La configuración pública opcional `/runtime-config.json` se carga sin bloquear
-la aplicación, se valida como `unknown` y siempre usa `no-store`. Si falta,
-falla su red, tiene JSON/esquema inválido o el script externo falla, la
+la aplicación, se valida como `unknown` y siempre usa `no-store`. Con la
+analítica apagada el runtime responde `200` con el cuerpo `{}` (nunca `404`, para
+no ensuciar la consola del navegador); el cliente trata cualquier documento sin
+una entrada `umami` completa como `OFF`. Si falla su red, tiene JSON/esquema inválido o el script externo falla, la
 analítica queda terminalmente `OFF` sin afectar navegación ni contenido. Con
 una configuración válida, el front carga una sola vez el tracker de Umami y
 solo expone los cuatro eventos fijos sin propiedades. Umami es un servicio
 externo e independiente del runtime del portfolio: no hay contenedor, tabla,
 volumen, secreto ni endpoint Laravel compartido. Su despliegue e ingestión real
-pertenecen a operaciones en Fase 12; Fase 13 revisa sus datos reales.
+pertenecen a operaciones en Fase 12; Fase 13 revisa sus datos reales. El contrato
+con el proveedor está en `docs/runbooks/UMAMI.md`; el servicio vive en un
+repositorio privado de infraestructura (`Gonzalez-Luciano/luciano-vps-infra`).
 
 ---
 
@@ -357,7 +369,7 @@ Fase 4 agrega seis endpoints públicos localizados (`GET /api/v1/{locale}/profil
 
 ### Experience
 
-- Empresa o etiqueta anonimizada.
+- Nombre de la empresa o etiqueta, a discreción de Luciano (política abierta desde 2026-12-09).
 - Rol.
 - Fechas.
 - Resumen.
@@ -488,6 +500,10 @@ La validación de clave pública es independiente (`assertKey()`): slug ASCII en
 
 Las claves de caché son `public-content:v1:{locale}:{endpoint}`; las de lock de reconstrucción son `public-content-rebuild:v1:{locale}:{endpoint}`. Un miss público adquiere ese lock, revalida dentro del lock, reconstruye desde los scopes públicos y guarda con `Cache::forever()`; un hit normal nunca toma lock. Una mutación que reduce visibilidad adquiere los locks de todos los endpoints afectados, en orden lexicográfico, antes de retirar el asset público y antes del primer `forget`; los libera en orden inverso al terminar. Esto cierra la carrera donde una reconstrucción vieja podría escribir contenido obsoleto después de que la mutación ya invalidó. El almacén de caché configurado debe implementar `Illuminate\Contracts\Cache\LockProvider`; el servicio lo verifica en tiempo de ejecución y falla explícitamente si no.
 
+### Almacén del limitador de peticiones
+
+Los limitadores `public-api` y `cv-download` no usan el almacén de caché por defecto, sino el que indica `cache.limiter` (`CACHE_LIMITER_STORE`). En producción es `limiter`: la tabla `cache` de MySQL a través de `App\Support\DeadlockRetryingDatabaseStore`, una subclase de `DatabaseStore` que reemite las operaciones que InnoDB aborta por deadlock (1213; hasta 5 intentos por operación, nunca dentro de una transacción externa). Una espera de lock agotada (1205) no se reintenta. Las llamadas paralelas de una carga de página comparten el contador de su IP; cuando esa fila expira, los `insert ignore` concurrentes sobre la misma clave primaria entran en deadlock y, sin reintento, devolvían HTTP 500. MySQL documenta que el cliente debe reintentar una transacción abortada por deadlock; reemitirla es seguro porque cada operación es una sentencia autocommit o una transacción propia, y el contador sigue siendo exacto. Se descartó `file` (su `increment` no es atómico y pierde golpes concurrentes) y no se agrega Redis. Pruebas: `RateLimiterStoreConcurrencyTest` (procesos reales contra MySQL) y `DeadlockRetryingDatabaseStoreTest`; en runtime, `infra/validation/limiter-burst.sh`. Detalle operativo en `docs/DEPLOYMENT.md`.
+
 ### Ciclo de vida de assets propios
 
 No existe un modelo `Media` genérico. `Profile.photo`, `Project.image`, `Technology.icon` y `CvDocument` (su único PDF) son columnas propias de cada modelo (`*_private_path`, `*_public_path` cuando aplica, `*_mime`, `*_size`). El PDF de CV nunca tiene copia pública; solo se sirve por streaming autenticado por estado a través de `/cv/*`.
@@ -595,11 +611,12 @@ Reglas:
 - No duplicar manualmente toda la aplicación.
 - Contenido administrado traducible.
 - Metadata localizada.
-- `next-intl` como arquitectura de routing e internacionalización.
-- `/es` y `/en` son las entradas canónicas; `/` siempre redirige.
-- Resolver primero una preferencia explícita válida, luego `Accept-Language` y finalmente español.
-- Persistir solo una selección explícita del usuario; ignorar valores almacenados inválidos.
-- No duplicar la detección de locale entre capas.
+- Sin librería de i18n de routing: el front es una SPA Vite con dos shells estáticas generadas desde una única configuración SEO tipada (`web/seo.config.ts`, plugin `web/vite/seo-plugin.ts`). El texto de interfaz de ambos idiomas vive en `web/src/content.ts`; el contenido administrado lo sirve la API por locale.
+- `/` es la shell en español (idioma por defecto y entrada canónica) y `/en` la shell en inglés. `/` **no** redirige ni detecta idioma.
+- `/es` y `/es/` responden `308` hacia `/`, y `/en/` responde `308` hacia `/en` (gateway/Caddy del web). Cualquier otra ruta de documento recibe la 404 bilingüe estática.
+- El locale lo decide únicamente la ruta (`resolveLocale(window.location.pathname)` en `web/src/content.ts`) y se pasa a la API pública (`/api/v1/{locale}/...`). No se usa `Accept-Language` ni se persiste una preferencia de idioma; el selector ES/EN es una navegación completa a la otra shell.
+- Cada shell lleva su propio `<title>`, descripción, canonical, `hreflang` (`es`, `en`, `x-default`), Open Graph/Twitter y JSON-LD; el sitemap lista `/` y `/en` con `hreflang` recíproco.
+- No duplicar la resolución de locale entre capas.
 - No traducir nombres de marcas/tecnologías innecesariamente.
 
 ---
@@ -663,7 +680,7 @@ Fallbacks:
 Specs: `docs/superpowers/specs/2026-09-14-phase-6-cinematic-scroll-design.md` (lógica de scroll) y `docs/superpowers/specs/2026-09-14-phase-6-portfolio-redesign-design.md` (sección 7, visual). No usa Motion ni GSAP/Lenis.
 
 - Pista de 500vh con escena sticky: `<video>` local (`/media/scroll/ink-tree-network-v4.mp4`, H.264 todo intra, póster `ink-tree-network-v4-poster.webp`), `<canvas>` de 1920×1080 (tamaño nativo del cuadro), fondo SVG (`SceneBackdrop`) y tres beats en la columna izquierda. Mientras el contenido estructural carga o falla, un `<h1 className="sr-only">` de respaldo (texto de carga o de error) sustituye al `<h1>` real del bloque de copy completo.
-- `useVideoScrub` sigue el scroll con lerp (`LERP_TAU = 8`, `SNAP = 0.002`); con WebCodecs arma un banco de frames WebP (mp4box + `VideoDecoder`, `LEAD = 24`, reintento por software, watchdog de 60 s) y dibuja los dos cuadros vecinos mezclados según la posición fraccional (`blendFrames`), con una LRU de `ImageBitmap` (`LRU_MAX = 24`). Sin WebCodecs, con movimiento reducido o ante un fallo, cae a `video.currentTime`.
+- `useVideoScrub` sigue el scroll con lerp (`LERP_TAU = 8`, `SNAP = 0.002`); en v1.0.0 la escena usa únicamente `video.currentTime`: el banco de frames WebCodecs está desactivado con `FRAME_BANK_ENABLED = false` (diferido a v1.0.1, falta `decoder.configure()`; evita la segunda descarga del MP4). El código del banco (mp4box + `VideoDecoder`, `LEAD = 24`, reintento por software, watchdog de 60 s) se conserva sin ejecutarse y, cuando se active, dibujará los dos cuadros vecinos mezclados según la posición fraccional (`blendFrames`), con una LRU de `ImageBitmap` (`LRU_MAX = 24`). Hoy, y siempre con movimiento reducido o ante un fallo, se usa `video.currentTime`. Los medios `/media/*` se sirven con `Cache-Control: public, max-age=86400` (nombres sin hash).
 - `web/src/lib/scene-timeline.ts` define `videoProgress(p)`, el mapeo por tramos del progreso de scroll al tiempo del video que `useVideoScrub` recibe como parámetro (mantiene los cuadros de día bajo los beats 1–2 y la barra oscura, hace caer la noche detrás de los velos entre 0,70 y 0,78 y hace crecer la red iluminada bajo el beat 3), el velo de la columna de texto (dimensionado al ancho real de esa columna, no a toda la escena) y el de la barra, el paso paisaje → constelación y `navLightText(p) = p >= NAV_LIGHT_THRESHOLD` (`0.70`), que decide a la vez el color del texto de la barra y la aparición de su velo, con valores medidos cuadro por cuadro (`docs/design/phase-6/scroll-video/PROMPTS.md`).
 - Beat 1: foto de Profile, nombre y headline; beat 2: frase en tres partes o `short_summary`; beat 3: tecnologías backend, cierre o `availability` y un enlace de correo real (`sr-only`, se revela al recibir foco) además de un CTA visual duplicado no enfocable. Los beats son decorativos para lectores de pantalla; el mismo copy está en un bloque `sr-only`.
 - La barra es transparente sobre la escena y sólida en las secciones, con sección activa, avatar, ES/EN, tema, CV y menú a pantalla completa en móvil.
@@ -736,9 +753,9 @@ desarrollo: no cambia Caddy, sus rutas ni el build de producción.
 
 ### Runtime de desarrollo vigente
 
-La aceptación local vigente usa Caddy `2.11.4-alpine`, Node `24.18.0`, pnpm
-`11.20.0`, Vite 8 con React 18, PHP `8.5.12`, Laravel `13.25.0`, Filament
-`5.7.6` y MySQL `8.4`. Los puertos internos son Caddy `80`, Vite `5173`,
+La aceptación local vigente usa Caddy `2.11.9-alpine`, Node `24.23.0`, pnpm
+`11.20.0`, Vite 8 con React 18, PHP `8.5.13`, Laravel `13.46.0`, Filament
+`5.12.5` y MySQL `8.4`. Los puertos internos son Caddy `80`, Vite `5173`,
 Apache/Laravel `80` y MySQL `3306`; solo Caddy se publica como
 `127.0.0.1:8000`.
 
@@ -771,9 +788,9 @@ base de desarrollo. La evidencia de rutas, Caddy y smoke manual está en
 `docs/testing/PHASE_3_VERIFICATION.md`; el registro equivalente de Fase 4 está
 en `docs/testing/PHASE_4_VERIFICATION.md`.
 
-### Runtime productivo (Fase 11, pendiente)
+### Runtime productivo (Fase 11, implementado)
 
-El entorno anterior es exclusivamente de desarrollo/pruebas. El runtime productivo es un artefacto separado que el repositorio crea en Fase 11: Dockerfiles productivos y `compose.production.yaml` portable, con el gateway Caddy interno como único puerto publicado (bind configurable, default `127.0.0.1:8000`), MySQL solo en red privada, volúmenes persistentes, restart policies y healthchecks reales. Se verifica levantándolo localmente antes de cualquier release. El contrato detallado vive en `docs/DEPLOYMENT.md`; el override específico del VPS pertenece a operaciones y nunca a este repositorio.
+El entorno anterior es exclusivamente de desarrollo/pruebas. El runtime productivo es un artefacto separado que el repositorio creó en Fase 11 (existe desde `v0.9.0`): Dockerfiles productivos y `compose.production.yaml` portable, con el gateway Caddy interno como único puerto publicado (bind configurable, default `127.0.0.1:8000`), MySQL solo en red privada, volúmenes persistentes, restart policies y healthchecks reales. Se verifica levantándolo localmente antes de cualquier release. El contrato detallado vive en `docs/DEPLOYMENT.md`; el override específico del VPS pertenece a operaciones y nunca a este repositorio.
 
 ---
 
@@ -796,6 +813,8 @@ CI valida:
 - Format/lint/static checks configurados.
 - Tests contra MySQL real.
 
+El análisis estático del API usa Larastan (`~3.16.0`, PHPStan 2.x) en `api/phpstan.neon`, sobre `app/`, sin archivo baseline ni `ignoreErrors`. El objetivo inicial era el nivel 5, pero con ese nivel aparecían 295 hallazgos (381 en el nivel 6), casi todos de la misma causa: las migraciones construyen columnas con métodos auxiliares que Larastan no puede interpretar y los editores Filament y las acciones de dominio tipan los registros como `Model` genérico, de modo que cada acceso a atributos (`status`, `is_visible`, `key`, `position`) se reporta como propiedad inexistente. Silenciarlos requeriría decenas de ignores o un rediseño de tipos que excede esta fase, así que se fijó el nivel 1, que pasa tras corregir anotaciones PHPDoc defectuosas (`@template` mal formados, `@param` con nombre equivocado, `@mixin` inválidos) y declarar `$form` y `key`. Subir de nivel queda como trabajo futuro: el nivel 2 muestra 106 hallazgos, todos por registros tipados como `Model`.
+
 ### Docker
 
 - Build de Dockerfiles productivos.
@@ -813,10 +832,44 @@ CI valida:
 > Compose, validación de las dos configuraciones Caddy y build de las tres
 > imágenes productivas.
 >
-> **Todavía no ejecuta lint, format check, auditorías de dependencias ni
-> escaneo de secretos por contenido**, porque no existen esos contratos en el
-> repositorio y no se agregó tooling nuevo solo para completar la lista.
-> Corresponden a Fases 9 y 10, que siguen OPEN.
+> En ese momento no ejecutaba lint, format check, auditorías de dependencias ni
+> escaneo de secretos por contenido; esos contratos se agregaron después en la
+> rama de `v1.0.0` (nota siguiente).
+
+> **Definición actual de CI (Fase 10, rama `feat/v1.0.0-release-readiness`).**
+> `.github/workflows/ci.yml` define además: oxlint, Pint, Larastan nivel 1,
+> gitleaks sobre todo el historial, `composer audit` y `pnpm audit`; las suites
+> Playwright con API simulada (`states`, `a11y`, `motion`) en Chromium y
+> Chromium móvil; y un job `Runtime end-to-end` que levanta un stack productivo
+> desechable (`portfolio-v1-e2e`) y ejecuta las suites de runtime (públicas,
+> administración y accesibilidad) en Chromium. Firefox, WebKit y WebKit móvil
+> se ejecutan solo en local: triplicarían el tiempo de cada push y el WebKit de
+> Playwright no es Safari. Los reportes de Playwright se suben como artefacto
+> solo si el job falla (7 días); el spec de administración desactiva trazas,
+> video y capturas para no filtrar la contraseña desechable.
+>
+> **Estado real (2026-12-11).** El workflow corrió en GitHub sobre la rama con
+> los seis trabajos en verde (`Repository contract`, `Frontend`, `Runtime
+> end-to-end`, `Backend`, `Production runtime`, `Security scan`; por ejemplo las
+> ejecuciones `48572166846` y `48671876071`). Una ejecución verde de una
+> rama no sustituye la CI del commit de merge a `main`, que se verifica en la
+> Fase 11 de la release.
+>
+> **Tooling de calidad y seguridad (v1.0.0).**
+>
+> | Área | Herramienta | Detalle |
+> |---|---|---|
+> | Lint web | oxlint `1.97.0` | `pnpm lint` con `--deny-warnings` |
+> | Formato API | Laravel Pint | `vendor/bin/pint --test`, preset `laravel` |
+> | Análisis estático API | Larastan `~3.16.0` | **nivel 1**; el nivel 5 (objetivo inicial) da 295 hallazgos y se acepta el nivel 1 como deuda a revisar después de `v1.0.0` |
+> | E2E y estados | Playwright `1.65.2` | proyectos `chromium`, `firefox`, `webkit`, `mobile-chromium`, `mobile-webkit`; en CI solo `chromium` y `mobile-chromium` |
+> | Accesibilidad | `@axe-core/playwright` `4.14.1` | WCAG 2.2 A/AA; el texto sobre la escena no es evaluable por axe |
+> | Runtime E2E | `infra/validation/e2e-runtime.sh` | pila de producción desechable `portfolio-v1-e2e` con contenido sintético |
+> | Secretos | gitleaks `v8.30.1` | historial completo en el job `Security scan` |
+> | Auditorías | `composer audit --locked`, `pnpm audit --audit-level high` | job `Security scan` |
+>
+> Firefox, WebKit y WebKit móvil se ejecutan solo en local (limitación aceptada
+> por Luciano); el WebKit de Playwright no es Safari.
 
 El workflow de release, disparado por un tag versionado sobre `main`, publica las imágenes productivas en GHCR identificables por versión y commit SHA, y sus digests quedan registrados en `docs/DEPLOYMENT.md`.
 
@@ -863,12 +916,47 @@ La Fase 3 creó el entorno Compose completo de desarrollo/pruebas y límites com
 - Uploads validados.
 - API pública limitada.
 - Errores de producción sin traces internos.
-- Información profesional sensible anonimizada.
+- Nunca se publican datos técnicos sensibles, datos personales de terceros ni credenciales; nombrar empleadores y proveedores reales es decisión de Luciano.
 - `.env` fuera de Git.
 - Puerto MySQL no publicado.
 - Gateway enlazado a loopback del host.
 - Caddy global, UFW, Cloudflare y DNS administrados por operaciones, fuera de este repo.
 - Imágenes de release sin secretos.
+
+Endurecimiento de aplicación de v1.0.0 (evidencia en `docs/security/SECURITY_CHECKLIST.md`):
+
+- Cookie de sesión `Secure` por defecto (`SESSION_SECURE_COOKIE`, `true` en `compose.production.yaml`); los navegadores la aceptan sobre `http://127.0.0.1` (loopback), Safari puede rechazarla en HTTP plano.
+- Política de contraseñas de administración (`App\Support\AdminPasswordPolicy`: mínimo 12 caracteres, máximo 72 bytes, distinta del correo) y rotación con `php artisan portfolio:reset-admin-password <email>` (interactivo, invalida las sesiones de ese usuario).
+- Errores de producción sin clase, ruta, SQL ni secretos; las notificaciones de Filament no exponen el mensaje interno de las excepciones (solo excepciones curadas); el servidor Apache oculta su identidad.
+- Subidas: tipo detectado por contenido, extensión derivada del MIME, nombres UUID y reglas de subida temporal de Livewire (`docs/security/FILE_SECURITY.md`).
+- Límite de la API pública de 300 peticiones/min por IP y de 30/min para descargas de CV; la IP real del cliente tras Cloudflare debe verificarse antes del go-live (`docs/DEPLOYMENT.md`).
+- Scripts de backup/restore de datos de aplicación (`infra/backup/`), probados en proyectos desechables.
+
+### Content-Security-Policy del frontend
+
+El runtime web (`infra/docker/web/Caddyfile`) envía la CSP en los documentos del frontend: `/`, `/en`, `/en/index.html`, `/index.html` y `/404.html` (el gateway reescribe las rutas desconocidas a `/404.html`, por lo que el 404 público también la lleva). Los demás encabezados base (nosniff, Referrer-Policy, X-Frame-Options, Permissions-Policy, COOP) los pone el gateway en todas las respuestas, incluidas redirecciones y archivos estáticos.
+
+| Directiva | Valor | Justificación |
+|---|---|---|
+| `default-src` | `'self'` | Base restrictiva: todo lo no listado es solo del mismo origen. |
+| `script-src` | `'self'` + origen de analítica si está ON | Sin `'unsafe-inline'` ni `'unsafe-eval'`. El script de tema previo al primer pintado vive en `/theme-init.js` (síncrono, mismo origen, en `<head>` antes del CSS, sin flash). El JSON-LD es un bloque de datos y la CSP no lo bloquea. |
+| `connect-src` | `'self'` + origen de analítica si está ON | API pública por mismo origen y envío de eventos al tracker. |
+| `img-src` | `'self' data:` | Imágenes propias; `data:` para íconos embebidos. |
+| `font-src` | `'self'` | Fuentes empaquetadas, ningún CDN. |
+| `media-src` | `'self'` | Video de la escena de scroll. |
+| `style-src` | `'self'` | Sin `'unsafe-inline'`: el `<style>` de `<noscript>` pasó a `/noscript.css`; React aplica estilos por CSSOM (`element.style`), que la CSP no bloquea. |
+| `object-src` | `'none'` | Sin plugins. |
+| `base-uri` | `'self'` | Evita inyección de `<base>`. |
+| `form-action` | `'self'` | No hay formularios externos. |
+| `frame-ancestors` | `'none'` | Anti-clickjacking (se suma a `X-Frame-Options: DENY`). |
+
+No hubo que agregar `blob:`, `worker-src` ni `style-src 'unsafe-inline'`: la escena de scroll (medida con el banco WebCodecs/mp4box/canvas/`ImageBitmap` sobre `Blob`, hoy desactivado en v1.0.0) no produjo ninguna violación medida en Chromium, Firefox y WebKit. Cualquier fuente adicional debe justificarse aquí y respaldarse con una violación medida.
+
+**Origen de analítica.** `entrypoint.sh` valida `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` (ambos válidos o analítica OFF), deriva el origen `esquema://host[:puerto]` del tracker y construye la política completa en `PORTFOLIO_CSP` (más `PORTFOLIO_CSP_ANALYTICS_ORIGIN`). Caddy la lee en runtime con `{env.PORTFOLIO_CSP}`, de modo que el mismo digest de imagen sirve analítica ON y OFF. Solo se acepta un host de caracteres de hostname con puerto opcional (sin `;`, comas, espacios, comillas ni IPv6 entre corchetes), para que el valor no pueda inyectar directivas; un host inválido deja la analítica OFF. Con analítica OFF la política no contiene ningún origen de terceros; con ON, el origen aparece solo en `script-src` y `connect-src`. `infra/validation/test-web-entrypoint.sh` ejecuta el entrypoint real contra estos casos.
+
+**CSP del panel.** `/admin*` y las rutas de Livewire llevan solo `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`: Livewire/Alpine necesitan `eval`, de modo que una CSP completa del panel es un riesgo residual documentado.
+
+**HSTS.** `Strict-Transport-Security` no lo emite el gateway interno (HTTP plano en loopback, y rompería runtimes locales): corresponde al borde TLS (Cloudflare / Caddy global), administrado por operaciones y documentado como recomendación en `docs/DEPLOYMENT.md`.
 
 ---
 

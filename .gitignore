@@ -18,6 +18,8 @@
 /web/.pnpm-store
 /web/dist
 /web/coverage
+/web/test-results
+/web/playwright-report
 
 # Backend dependencies and generated Laravel runtime output.
 /api/vendor
@@ -32,3 +34,6 @@
 /api/storage/logs/*
 !/api/storage/logs/.gitignore
 /api/public/storage
+/web/test-results-runtime
+/web/test-results-umami
+/web/playwright-report-runtime

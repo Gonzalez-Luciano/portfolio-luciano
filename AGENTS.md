@@ -104,7 +104,7 @@ Current project direction:
 - Vite single-page app (decided 2026-09-14; see `docs/superpowers/specs/2026-09-14-phase-6-cinematic-scroll-design.md`).
 - TypeScript strict mode.
 - Tailwind CSS 3.
-- Scroll-tied video scene driven by `useVideoScrub` (WebCodecs frame bank with `currentTime` fallback); no GSAP/Lenis.
+- Scroll-tied video scene driven by `useVideoScrub`, which in v1.0.0 uses `video.currentTime` only (the WebCodecs frame bank is disabled with `FRAME_BANK_ENABLED = false`, deferred to v1.0.1); no GSAP/Lenis.
 - Motion for UI animation only when CSS transitions are not enough.
 
 ### API / administration

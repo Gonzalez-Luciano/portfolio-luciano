@@ -107,6 +107,12 @@ Compose no crea migraciones, seeds ni administradores por sí solo. La política
 docker compose exec api php artisan portfolio:bootstrap-admin
 ```
 
+Para rotar la contraseña de un administrador existente (por ejemplo, las credenciales iniciales), usar el comando interactivo equivalente. Requiere TTY, invalida las sesiones de ese usuario y aplica la misma política (mínimo 12 caracteres, máximo 72 bytes, distinta del email):
+
+```powershell
+docker compose exec api php artisan portfolio:reset-admin-password <email>
+```
+
 Fase 4 agrega un único seed opcional, explícito y nunca automático: `PortfolioContentSeeder`. No forma parte del bootstrap ni de ningún script; se ejecuta solo cuando alguien lo pide deliberadamente, típicamente para revisión editorial local:
 
 ```powershell
@@ -134,6 +140,8 @@ docker compose run --rm --no-deps web pnpm build
 ```
 
 El front se sirve a través del gateway en `http://localhost:8000/` y `http://localhost:8000/es` (ES) y `http://localhost:8000/en` (EN). Es una SPA: el build no depende de Laravel, Caddy ni MySQL, y el contenido profesional se pide en el navegador a `/api/v1/{locale}/profile`, `/site` y `/technologies` (mismo origen, sin CORS). Solo se muestra contenido publicado y visible.
+
+E2E del runtime de producción local (Playwright; Chromium, Firefox, WebKit y móvil, más admin en Chromium/Firefox): `bash infra/validation/e2e-runtime.sh` (o `pnpm e2e:runtime` dentro de `web/`; argumentos extra pasan a Playwright, `--keep` deja el stack arriba). Levanta solo el proyecto descartable `portfolio-v1-e2e` en `127.0.0.1:28300` (`E2E_PORT`) con contenido sintético y un administrador desechable, con secretos aleatorios fuera del repositorio, y lo destruye al terminar. Requiere Docker y `pnpm install` en `web/`; los navegadores de Playwright deben estar instalados (`pnpm exec playwright install`).
 
 `api-test` usa únicamente `mysql-test` descartable. Después de una sesión de test se puede retirar exclusivamente ese contenedor con `docker compose --profile test rm -sf mysql-test`.
 
@@ -340,7 +348,58 @@ infra/validation/smoke-production.sh http://127.0.0.1:8000
 
 Solo el gateway publica un puerto, sobre loopback. MySQL no es alcanzable desde el host. Los volúmenes `mysql_data`, `api_private_media` y `api_public_media` sobreviven a `restart` y a `down` + `up`; `down --volumes` sí los destruye.
 
-La analítica opcional se activa fijando `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` y reiniciando el contenedor `web`: la imagen y su digest no cambian. Si falta cualquiera de los dos, o son inválidos, la analítica queda OFF y `/runtime-config.json` responde `404`; en ambos casos con `Cache-Control: no-store`.
+Backup y restore de los datos de aplicación (MySQL y media): `infra/backup/backup.sh` y `infra/backup/restore.sh`, probados de punta a punta con `infra/validation/backup-restore-test.sh` (proyectos desechables `portfolio-v1-bkp-a`/`-b`, puerto 28000). Ver `docs/DEPLOYMENT.md` y `docs/testing/V1_BACKUP_RESTORE.md`.
+
+La analítica opcional se activa fijando `UMAMI_TRACKER_URL` y `UMAMI_WEBSITE_ID` y reiniciando el contenedor `web`: la imagen y su digest no cambian. Si falta cualquiera de los dos, o son inválidos, la analítica queda OFF y `/runtime-config.json` responde `200` con el cuerpo `{}`; en ambos casos con `Cache-Control: no-store`. El contrato con el proveedor Umami (variables, tracker, eventos, pruebas `pnpm e2e:umami`) está en `docs/runbooks/UMAMI.md`; el servicio Umami y su configuración viven en un repositorio privado de infraestructura (`Gonzalez-Luciano/luciano-vps-infra`), no en este.
+
+## Verificación de calidad y seguridad (v1.0.0)
+
+Comandos que usa la rama de `v1.0.0` y que CI replica en `.github/workflows/ci.yml`. Todos corren en local; ninguno toca producción ni el VPS. Los resultados y sus límites están en `docs/testing/V1_QA_MATRIX.md`.
+
+Frontend (desde `web/`, con `pnpm install --frozen-lockfile` hecho y los navegadores instalados con `pnpm exec playwright install`):
+
+```bash
+pnpm lint                              # oxlint --deny-warnings
+pnpm typecheck                         # tsc --noEmit (app y e2e)
+pnpm test:run                          # Vitest
+pnpm build && pnpm verify:build -- --require-social
+pnpm e2e:states                        # estados con API simulada (Playwright, sobre vite preview del build)
+pnpm exec playwright test e2e/states.spec.ts e2e/a11y.spec.ts e2e/motion.spec.ts --project=chromium --project=mobile-chromium   # lo que corre CI; sin --project corre los cinco proyectos
+pnpm e2e:runtime                       # contra el runtime de producción local (ver arriba)
+pnpm render:social                     # herramienta manual: regenera la tarjeta 1200x630 (docs/design/social/)
+```
+
+Backend (en el perfil `test`, contra MySQL real; el volumen `vendor` empieza vacío, por eso el `composer install` previo):
+
+```bash
+docker compose --profile test run --rm api-test composer install --no-interaction --no-progress
+docker compose --profile test run --rm api-test vendor/bin/pint --test
+docker compose --profile test run --rm api-test vendor/bin/phpstan analyse --no-progress --memory-limit=1G   # Larastan nivel 1
+docker compose --profile test run --rm api-test php artisan test
+```
+
+Auditorías y secretos (los mismos comandos que el job `Security scan`):
+
+```bash
+docker run --rm -v "$PWD/api:/app" -w /app composer:2.10.2 composer audit --locked --no-interaction
+(cd web && pnpm audit --audit-level high)
+docker run --rm -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo   -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact --no-banner --exit-code 1
+```
+
+Scripts de `infra/validation/` y `infra/backup/` (siempre sobre proyectos Compose descartables, nunca sobre producción):
+
+| Script | Para qué |
+|---|---|
+| `node infra/validation/validate-repository.mjs` | Contrato del repositorio y del entorno. |
+| `bash infra/validation/test-web-entrypoint.sh` | Entrypoint del runtime web (origen de analítica y CSP). |
+| `bash infra/validation/seed-synthetic.sh <proyecto>` | Contenido sintético publicado (con foto, imagen, ícono y CV de prueba) en una pila `portfolio-v1-*`. |
+| `bash infra/validation/smoke-production.sh <url>` | Humo del contrato HTTP del runtime (181 comprobaciones contra un runtime local de esta rama). |
+| `bash infra/validation/limiter-burst.sh <proyecto> [rondas] [paralelas]` | Regresión de concurrencia del limitador de la API (solo en pilas propias). |
+| `bash infra/validation/e2e-runtime.sh [--keep]` | Playwright contra `portfolio-v1-e2e` (puerto 28300). |
+| `bash infra/validation/backup-restore-test.sh` | Prueba de punta a punta de `infra/backup/backup.sh` y `restore.sh`. |
+| `pnpm e2e:umami` (en `web/`) | Ingestión de analítica contra una instancia Umami local descartable; requiere `UMAMI_E2E=1` y las variables de `docs/runbooks/UMAMI.md`. No corre en CI ni en `pnpm e2e`. El servicio Umami vive en un repositorio privado de infraestructura. |
+
+Comando de administración nuevo: `php artisan portfolio:reset-admin-password <email>` (ver el bootstrap de arriba).
 
 ## Contexto de producción
 

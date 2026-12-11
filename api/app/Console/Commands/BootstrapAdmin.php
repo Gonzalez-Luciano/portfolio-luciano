@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Support\AdminPasswordPolicy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -49,7 +50,7 @@ class BootstrapAdmin extends Command
             $newPassword = password(
                 label: 'Password',
                 required: true,
-                validate: fn (string $value): ?string => $this->validationMessage('password', $value, ['required', 'string', 'min:12']),
+                validate: fn (string $value): ?string => $this->validationMessage('password', $value, AdminPasswordPolicy::rules($email)),
             );
             $confirmation = password(label: 'Confirm password', required: true);
 
@@ -105,7 +106,7 @@ class BootstrapAdmin extends Command
     }
 
     /**
-     * @param  list<string>  $rules
+     * @param  list<mixed>  $rules
      */
     private function validationMessage(string $field, string $value, array $rules): ?string
     {

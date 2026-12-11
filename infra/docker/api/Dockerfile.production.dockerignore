@@ -53,3 +53,6 @@ api/bootstrap/cache/*
 *.swp
 *.swo
 *~
+
+# Operational validation scripts and synthetic fixtures never ship in an image.
+infra/validation

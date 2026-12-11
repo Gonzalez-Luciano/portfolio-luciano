@@ -59,6 +59,28 @@ final class BootstrapAdminTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
+    public function test_command_rejects_a_password_equal_to_the_email(): void
+    {
+        $this->artisan('portfolio:bootstrap-admin')
+            ->expectsQuestion('Name', 'Luciano Gonzalez')
+            ->expectsQuestion('Email', 'luciano@example.test')
+            ->expectsQuestion('Password', 'Luciano@Example.Test')
+            ->assertExitCode(1);
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_command_rejects_a_password_longer_than_72_bytes(): void
+    {
+        $this->artisan('portfolio:bootstrap-admin')
+            ->expectsQuestion('Name', 'Luciano Gonzalez')
+            ->expectsQuestion('Email', 'luciano@example.test')
+            ->expectsQuestion('Password', str_repeat('ñ', 37))
+            ->assertExitCode(1);
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
     public function test_command_refuses_an_existing_email_without_updating_it(): void
     {
         $user = User::factory()->create(['is_admin' => false]);
