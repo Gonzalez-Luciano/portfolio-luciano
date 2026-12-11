@@ -22,21 +22,21 @@ Qué garantiza el repositorio y qué no: `infra/validation/smoke-production.sh` 
 
 ## Pasos
 
-1. **Crear la propiedad de tipo "Dominio"** en Search Console para `lucianogonzalez.dev`. Cubre `https`, `http`, `www` y subdominios en una sola propiedad. Search Console entrega un registro TXT de verificación (`google-site-verification=...`).
+1. **Crear la propiedad de tipo "Dominio"** en Search Console para `lucianogonzalez.dev`. Cubre `https`, `http`, `www` y subdominios en una sola propiedad. Search Console entrega un registro TXT de verificación (`google-site-verification=...`). Se publica en el nombre/host raíz (vacío o `@`, según el panel DNS).
 2. **Publicar el registro TXT** en la zona DNS del dominio, por el flujo DNS/Cloudflare existente (lo hace Luciano u operaciones). El repositorio no guarda ese valor ni modifica DNS.
-3. **Verificar** la propiedad en Search Console. La propagación puede tardar; reintentar después.
+3. **Verificar** la propiedad en Search Console. La propagación DNS puede tardar desde unas horas hasta 2-3 días; reintentar después.
 4. **Conservar el registro TXT para siempre.** Borrarlo hace perder la verificación y el acceso a los datos. No es un paso de limpieza.
 5. **Enviar el sitemap**: Sitemaps, añadir `https://lucianogonzalez.dev/sitemap.xml`. Esperado: estado "Correcto" y 2 URL descubiertas (`/` y `/en`). "No se pudo obtener" justo tras enviarlo suele ser transitorio; reintentar a las pocas horas y revisar la sección de ajustes de borde más abajo.
 6. **Inspeccionar `https://lucianogonzalez.dev/`**: Inspección de URL. Si aún no está indexada, ejecutar **Probar URL en vivo** y comprobar que es accesible, que el canonical declarado es `/` y que el rastreo y la indexación están permitidos.
 7. **Inspeccionar `https://lucianogonzalez.dev/en`** con el mismo procedimiento (canonical esperado: `/en`).
-8. **Inspeccionar `https://lucianogonzalez.dev/es`**: lo esperado es que **no** sea una página indexable. Se informa como **"Página con redirección"** (redirige a `/`). Eso es correcto y no es un error: `/es` existe solo como alias que redirige con `308`.
+8. **Inspeccionar `https://lucianogonzalez.dev/es`**: lo esperado es que **no** sea una página indexable. Como `/es` no está en el sitemap, solo aparecerá en los informes **si Google la descubre** (enlaces externos, historial), y entonces se informa como **"Página con redirección"** (redirige a `/`). Eso es correcto y no es un error: `/es` existe solo como alias que redirige con `308`. Que no aparezca tampoco es un problema. La prueba en vivo sigue la redirección y muestra la página final (`/`), mientras que la vista indexada muestra el estado de redirección.
 9. **Solicitar indexación** de `/` y `/en` desde la inspección, tras el test en vivo correcto. No solicitarla para `/es`. Es una solicitud, no una garantía.
 10. **Monitorear** con la lista siguiente durante las semanas posteriores.
 
 ## Qué monitorear
 
 - **Indexación de páginas**: `/` y `/en` pasan a "Indexada". Hasta entonces "Descubierta, actualmente sin indexar" o "Rastreada, actualmente sin indexar" son estados habituales de un dominio nuevo y no implican un defecto.
-- **Exclusiones**: la lista esperada solo contiene `/es` ("Página con redirección") y, si Google llega a descubrirlas, `/en/` (redirección) y las rutas con `noindex` (`/admin`, `/api/...`, 404). Cualquier otra exclusión se investiga.
+- **Exclusiones**: la lista esperada solo contiene, si Google llega a descubrirlas, `/es` ("Página con redirección"), `/en/` (redirección) y las rutas con `noindex` (`/admin`, `/api/...`, 404). Cualquier otra exclusión se investiga.
 - **Datos estructurados / mejoras**: `Person` y `WebSite` sin errores ni advertencias críticas. La prueba de resultados enriquecidos puede usarse sobre `/` y `/en`. Los datos estructurados no garantizan ningún resultado enriquecido.
 - **Errores de rastreo**: Configuración, estadísticas de rastreo, y los informes de indexación (errores de servidor 5xx, 4xx, bloqueado por robots.txt). Esperado: ninguno.
 - **Rendimiento**: impresiones, clics, CTR, consultas, países y dispositivos. Con un sitio nuevo tardan en aparecer y con pocos datos; no se interpretan como éxito o fracaso en los primeros días.

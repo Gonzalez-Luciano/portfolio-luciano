@@ -356,16 +356,20 @@ for p in / /en; do
     # Structured data: the JSON-LD block must parse and describe Person + WebSite.
     ld="$(printf '%s' "$html" | tr -d '\n' | sed -n 's#.*<script type="application/ld+json">\(.*\)#\1#p' | sed 's#</script>.*##')"
     ld_types=""
+    ld_unparsed=0
     if command -v node >/dev/null 2>&1; then
         ld_types="$(printf '%s' "$ld" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(JSON.parse(d)["@graph"].map(n=>n["@type"]).sort().join(" "))}catch(e){}})' 2>/dev/null)"
     elif command -v python3 >/dev/null 2>&1; then
         ld_types="$(printf '%s' "$ld" | python3 -c 'import json,sys; print(" ".join(sorted(n["@type"] for n in json.load(sys.stdin)["@graph"])))' 2>/dev/null)"
     else
         echo "NOTE  no node/python3: JSON-LD is only checked for its @type markers (${p})"
-        contains "$ld" '"@type":"Person"' && contains "$ld" '"@type":"WebSite"' && ld_types="Person WebSite"
+        contains "$ld" '"@type":"Person"' && contains "$ld" '"@type":"WebSite"' && { ld_types="Person WebSite"; ld_unparsed=1; }
     fi
     ld_types="${ld_types//$'\r'/}"
-    if [ "$ld_types" = "Person WebSite" ]; then
+    if [ "$ld_types" = "Person WebSite" ] && [ "$ld_unparsed" = "1" ]; then
+        green "PASS  JSON-LD markers present (unparsed) for Person + WebSite (${p})"
+        PASS=$((PASS + 1))
+    elif [ "$ld_types" = "Person WebSite" ]; then
         green "PASS  JSON-LD parses as Person + WebSite (${p})"
         PASS=$((PASS + 1))
     else
