@@ -964,7 +964,7 @@ Preparar el sistema para exposición pública.
 - [x] Gestión de secretos. — `docs/security/SECRETS_POLICY.md`; gitleaks sobre el historial en CI (0 hallazgos).
 - [ ] Rotación de credenciales iniciales. — El comando `portfolio:reset-admin-password` y su política existen y están probados (`ResetAdminPasswordTest`), pero la rotación real de la credencial inicial en el entorno publicado no se ejecuta desde este repositorio: **pendiente de Luciano/operaciones en la Fase 12** (`docs/security/SECURITY_CHECKLIST.md` fila 10).
 - [x] Procedimiento de backup de datos de aplicación (MySQL y ambos volúmenes de media) documentado. — `infra/backup/backup.sh`, `restore.sh` y `docs/DEPLOYMENT.md`; el backup real del VPS es de operaciones.
-- [x] Restauración de prueba en entorno local descartable. — `bash infra/validation/backup-restore-test.sh`: 54 PASS / 0 FAIL (`docs/testing/V1_BACKUP_RESTORE.md`).
+- [x] Restauración de prueba en entorno local descartable. — `bash infra/validation/backup-restore-test.sh`: 54 PASS / 0 FAIL (55/0 en la verificación de la release candidate) (`docs/testing/V1_BACKUP_RESTORE.md`).
 - [x] Actualización de dependencias. — Composer 69 advisorías a 0, pnpm 10 a 0; PHP, Caddy, MySQL y Node a parches vigentes (`docs/testing/V1_PHASE_B.md`; `docs/security/SECURITY_CHECKLIST.md` fila 13).
 - [x] Auditoría de paquetes. — Job `security` de CI (`composer audit --locked`, `pnpm audit --audit-level high`); 0 advisorías en la corrida local.
 - [x] Revisión de logs. — `ProductionErrorSanitizationTest` (`dontFlash`, contraseña ausente de logs). Retención, rotación y acceso a logs son de operaciones (`docs/security/SECURITY_CHECKLIST.md` fila 15).
@@ -1062,7 +1062,7 @@ Comprobar el funcionamiento completo antes del lanzamiento.
 - [x] Migraciones desde cero. — `MigrationsFromEmptyTest` (`migrate:fresh`, `migrate` repetido, `rollback`).
 - [x] Seed. — `DatabaseSeederTest`, `PortfolioContentSeederTest`, `ImportInitialPortfolioContentTest`.
 - [x] Análisis estático. — **Larastan nivel 1** (`api/phpstan.neon`, 0 errores; en CI). El nivel 5 daba 295 hallazgos y se acepta el nivel 1 por decisión de Luciano (2026-12-10); subir de nivel es deuda posterior a `v1.0.0`. No se afirma un nivel superior.
-- [x] Formato. — Pint (`vendor/bin/pint --test`, preset laravel), 265 archivos sin incidencias; en CI.
+- [x] Formato. — Pint (`vendor/bin/pint --test`, preset laravel), 265 archivos sin incidencias en la regresión de la Fase C (269 en la verificación de la release candidate, `docs/testing/V1_RELEASE_CANDIDATE.md`); en CI.
 
 ## Animaciones
 
@@ -1150,11 +1150,17 @@ Que las imágenes compilen **no** es evidencia suficiente: el runtime productivo
 > `v1.0.0`.
 >
 > **Estado para `v1.0.0` (2026-12-11).** Prerrequisito "Fases 9 y 10 cerradas":
-> **satisfecho en lo que depende del repositorio** — ambas fases tienen evidencia
-> en la rama y fueron aprobadas por Luciano en sus gates (B: 2026-12-09; C:
-> 2026-12-10). Las tareas que siguen abiertas en esas fases (ver sus notas de
-> estado) son manuales de Luciano o de operaciones, y la aprobación final de
-> Luciano en el gate de la release candidate decide si alguna bloquea el tag.
+> **no se declara cerrado por completo.** Ambas fases tienen evidencia en la rama
+> y fueron aprobadas por Luciano en sus gates (B: 2026-12-09; C: 2026-12-10), pero
+> **queda una tarea abierta que es del repositorio**: Fase 9 **Sanitización**
+> (parcial: no hay una suite dedicada de sanitización de HTML y Luciano todavía no
+> decidió si la acepta como deuda o si se agrega la prueba; **pendiente de su
+> decisión en el gate F4**). El resto de lo abierto en esas fases es manual de
+> Luciano (accesibilidad manual, touchpad, touch, rotación, rotación de la
+> credencial inicial, revisión del CV público) o de operaciones, o está parcial por
+> límites de entorno (responsive, navegadores, pestaña en segundo plano). La
+> aprobación final de Luciano en el gate de la release candidate decide si alguna
+> de estas tareas bloquea el tag.
 
 ## Tareas
 
@@ -1223,7 +1229,7 @@ No se fijan antes de inspeccionar la implementación real; se registran cuando s
 - [x] Construir los Dockerfiles productivos.
 - [x] Validar `compose.production.yaml`.
 - [x] Ejecutar las auditorías de dependencias acordadas. — Job `Security scan`: `composer audit --locked` y `pnpm audit --audit-level high`.
-- [x] Detectar secretos accidentales. — Job `Security scan`: gitleaks `v8.30.1` sobre el historial (`.github/workflows/ci.yml`; 0 hallazgos en la corrida local de 296 commits).
+- [x] Detectar secretos accidentales. — Job `Security scan`: gitleaks `v8.30.1` sobre el historial (`.github/workflows/ci.yml`; 0 hallazgos: 296 commits en la regresión de la Fase C, 318 en la release candidate).
 - [x] Configurar caché de dependencias donde sea segura y útil.
 - [x] Confirmar que CI no accede al VPS ni contiene secretos del host, claves SSH ni credenciales de Cloudflare.
 
@@ -1449,6 +1455,7 @@ Mejorar el portfolio mediante evidencia y no por impulso.
 
 Pendientes conocidos que **no** bloquean `v1.0.0` según la evidencia de la rama; el detalle y los estados están en `docs/testing/V1_ERROR_REPORT.md`. Ninguno se resolvió ni se aceptó fuera de lo que ese informe indica.
 
+- [ ] **Pendiente de decisión de Luciano (gate F4):** Sanitización (Fase 9) sin suite dedicada de sanitización de HTML. Opciones: aceptarlo como deuda (y entonces queda registrado aquí) o agregar la prueba antes del tag. No hay decisión registrada.
 - [ ] Implementar correctamente el banco de frames WebCodecs (falta `decoder.configure()`; hoy desactivado con `FRAME_BANK_ENABLED = false`), con medición previa y posterior. Decisión de Luciano: `v1.0.1`.
 - [ ] Subir Larastan del nivel 1 al 5 (295 hallazgos en el nivel 5; el nivel 2 muestra 106), sobre todo tipado genérico de `Model` en Filament y helpers de migraciones.
 - [ ] Ejecutar Firefox y WebKit en CI (hoy solo `chromium` y `mobile-chromium`) y probar Safari/iPhone y Chrome Android reales.

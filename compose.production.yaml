@@ -76,7 +76,8 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       SESSION_DRIVER: database
       # Secure by default: the host Caddy terminates TLS in production. Set
-      # false only for plain-HTTP loopback checks; see docs/DEPLOYMENT.md.
+      # false only for plain-HTTP tests on a non-loopback host (browsers accept
+      # Secure cookies on http://127.0.0.1); see docs/DEPLOYMENT.md.
       SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
       # Both database and file implement LockProvider, which PublicContentCache
       # requires; see docs/DEPLOYMENT.md. Do not select a store without it.

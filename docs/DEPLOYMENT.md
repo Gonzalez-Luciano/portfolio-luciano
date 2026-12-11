@@ -568,7 +568,7 @@ Las demás variables no cambian. `TRUSTED_PROXIES` mantiene su valor por defecto
 
 Se asume `v0.9.2` como punto de partida (la última release publicada antes de esta). Si producción todavía corre una versión anterior, aplicar primero el handoff de esa versión; el repositorio no conoce el estado real del VPS.
 
-> **Prohibido en este upgrade:** `php artisan migrate` (no hay migraciones), `portfolio:import-initial-content`, seeders, `portfolio:bootstrap-admin`; borrar la base; recrear, borrar o resetear `mysql_data`, `api_private_media` o `api_public_media`.
+> **No hace falta ejecutar `php artisan migrate`** en este upgrade (no hay migraciones; ejecutarlo sería un no-op) **y no deben ejecutarse** `portfolio:import-initial-content`, seeders, `portfolio:bootstrap-admin`; borrar la base; recrear, borrar o resetear `mysql_data`, `api_private_media` o `api_public_media`.
 
 Ejecutado por operaciones, fuera del repositorio:
 
@@ -597,7 +597,7 @@ Sin restore de base de datos: `v1.0.0` no cambia el esquema. Si en el upgrade se
 
 ### Backup y restore
 
-`infra/backup/backup.sh` y `infra/backup/restore.sh` están descritos en "Procedimiento de backup y restore de datos de aplicación" y verificados en `docs/testing/V1_BACKUP_RESTORE.md` (54 PASS / 0 FAIL en proyectos desechables). Solo aceptan proyectos `portfolio-v1-*` salvo que operaciones fije deliberadamente `PORTFOLIO_BACKUP_ALLOW_ANY_PROJECT=1`; la agenda, la retención, la copia externa y el restore real son de operaciones.
+`infra/backup/backup.sh` y `infra/backup/restore.sh` están descritos en "Procedimiento de backup y restore de datos de aplicación" y verificados en `docs/testing/V1_BACKUP_RESTORE.md` (54 PASS / 0 FAIL en proyectos desechables; 55/0 en la verificación de la release candidate). Solo aceptan proyectos `portfolio-v1-*` salvo que operaciones fije deliberadamente `PORTFOLIO_BACKUP_ALLOW_ANY_PROJECT=1`; la agenda, la retención, la copia externa y el restore real son de operaciones.
 
 ### Umami y Search Console
 
@@ -606,6 +606,7 @@ Sin restore de base de datos: `v1.0.0` no cambia el esquema. Si en el upgrade se
 
 ### Limitaciones conocidas de la release
 
+- No se ejecutó un escaneo de vulnerabilidades a nivel de sistema operativo de las imágenes base (por ejemplo los paquetes Debian de la imagen de PHP): el criterio de aceptación se cumplió a nivel de parche upstream (PHP 8.5.13, Caddy 2.11.9, MySQL 8.4.13, Node 24.23.0) y de dependencias (Composer y pnpm sin advisorías).
 - Fase 10: sin pruebas en Safari, iPhone ni Chrome Android reales; Firefox y WebKit se prueban solo localmente; Larastan está en nivel 1; el contraste de píxeles de la escena no se verifica en CI (ver `docs/testing/V1_ERROR_REPORT.md`).
 - Los hallazgos `OPTIONAL` de la revisión de seguridad (O1 a O12) y los defectos menores diferidos están listados en `docs/testing/V1_ERROR_REPORT.md`; ninguno es un BLOCKER.
 - La implementación correcta de WebCodecs se difiere a `v1.0.1`.

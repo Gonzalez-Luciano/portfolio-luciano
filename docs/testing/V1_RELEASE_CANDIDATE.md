@@ -59,7 +59,7 @@ La primera corrida de `e2e-runtime.sh` dio 5 fallos (4 en la prueba de CORS y 1 
 | Derribo | `docker compose -p portfolio-v1-rc --env-file <rc.env> -f compose.production.yaml down -v`, desde el clon en `%TEMP%\portfolio-v1-rc-clone` |
 | Comprobación al final de F2 | 4 servicios `healthy`; `/` 200, `/es` 308, `/en` 200, `/admin/login` 200, `/api/v1/es/projects` 200 |
 
-La cookie de sesión conserva el valor por defecto de producción (`SESSION_SECURE_COOKIE=true`): el inicio de sesión sobre HTTP en loopback puede requerir tratar `127.0.0.1` como contexto seguro del navegador (los navegadores lo hacen para `localhost`/`127.0.0.1` en la mayoría de los casos).
+La cookie de sesión conserva el valor por defecto de producción (`SESSION_SECURE_COOKIE=true`): los navegadores aceptan cookies `Secure` sobre `http://127.0.0.1`, y el E2E de administración inicia sesión así en Chromium y Firefox; solo un host HTTP que no sea loopback requeriría `false`.
 
 ## CI de GitHub
 
@@ -67,6 +67,7 @@ Ejecución `48877409340` (evento `pull_request`, PR 3 en borrador) sobre el HEAD
 
 ## Lo que esta verificación NO cubre
 
+- Un escaneo de vulnerabilidades a nivel de sistema operativo de las imágenes base: no se ejecutó; el criterio se cumplió a nivel de parche upstream de PHP, Caddy, MySQL y Node.
 - Los ítems manuales de `V1_QA_MATRIX.md`: lector de pantalla, zoom, teclado real, touch/touchpad/rotación reales.
 - Safari e iPhone reales, Chrome Android y Firefox reales (WebKit de Playwright no es Safari).
 - Revisión visual y de contenido del RC por Luciano (checklist de la puerta F4).

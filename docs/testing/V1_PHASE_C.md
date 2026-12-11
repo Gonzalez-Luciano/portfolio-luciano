@@ -17,7 +17,7 @@ Documentos relacionados: `docs/testing/V1_QA_MATRIX.md` (matriz completa), `docs
 | C7 | Matriz de animación de la escena de scroll |
 | C8 | Mediciones de rendimiento |
 | C9 | Brechas de QA del backend cerradas |
-| C10 | Definición del CI (definida, **no ejecutada en GitHub**: push pendiente) |
+| C10 | Definición del CI (en C10 aún no ejecutada; después corrió verde en GitHub, ver 6.4) |
 | C11 | Esta regresión completa y los informes |
 
 ## 2. Regresión final de C11: comandos y resultados

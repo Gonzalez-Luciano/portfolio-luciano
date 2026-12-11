@@ -14,7 +14,7 @@ Estados: `Cubierto (evidencia)`, `Cubierto por decisión de política de Luciano
 | 4 | CORS por dominio | `api/config/cors.php`: `paths=api/*`, solo `GET`, origen único `APP_URL`, sin credenciales. `api/tests/Feature/Api/V1/PublicApiCorsTest.php` (Fase C, C9): preflight desde el origen permitido, origen ajeno nunca reflejado ni `*`, preflight POST no permitido, sin `Access-Control-Allow-Credentials` | Cubierto (evidencia) |
 | 5 | Validación de archivos | Detección de MIME por contenido, extensión derivada del MIME, nombre generado por UUID: `docs/security/FILE_SECURITY.md`; `api/tests/Feature/Assets/UploadSecurityTest.php`; `8631fb6`, `a05c2f3` (subidas temporales de Livewire limitadas a tipos permitidos) | Cubierto (evidencia); riesgos residuales abajo |
 | 6 | Límites de tamaño | `UploadSecurityTest` (máximo exacto aceptado, +1 byte rechazado, archivo vacío rechazado), límite de subida temporal de Livewire (`a05c2f3`), `FILE_SECURITY.md` §2 | Cubierto (evidencia) |
-| 7 | Sanitización | Validación de servidor en dominio/Filament, salida JSON por API Resources, el front no usa `innerHTML` ni `dangerouslySetInnerHTML` (`grep` en `web/src`: sin resultados), nombres de archivo nunca provienen del cliente. No hay una suite dedicada de XSS/HTML | Parcial (sin test específico de sanitización de HTML; el contenido lo edita solo el administrador) |
+| 7 | Sanitización | Validación de servidor en dominio/Filament, salida JSON por API Resources, el front no usa `innerHTML` ni `dangerouslySetInnerHTML` (`grep` en `web/src`: sin resultados), nombres de archivo nunca provienen del cliente. No hay una suite dedicada de XSS/HTML | Parcial (sin test específico de sanitización de HTML; el contenido lo edita solo el administrador). **Tarea del repositorio abierta, pendiente de decisión de Luciano (gate F4): aceptarla como deuda o agregar la prueba.** |
 | 8 | Cabeceras de seguridad | Gateway: `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, CSP base (`8e4d11f`, `infra/caddy/Caddyfile.production`); CSP de documentos del front en el runtime web (`f6bcc1e`; `1007ba8` y `002de0b` endurecen el origen de analítica que la alimenta; `infra/validation/test-web-entrypoint.sh` en CI). HSTS lo emite el borde | Parcial (HSTS fuera del repositorio; el admin no tiene CSP completa, ver riesgos) |
 | 9 | Gestión de secretos | Solo `.env.example`/`.env.production.example` rastreados (job `repository` de CI), gitleaks sobre el historial completo en CI (`73e3528`), imágenes sin `.env`/claves (job `production-runtime`), `docs/security/SECRETS_POLICY.md` | Cubierto (evidencia) |
 | 10 | Rotación de credenciales iniciales | Comando `portfolio:reset-admin-password` (`42ee321`) con tests (`d60c92b`, `ResetAdminPasswordTest`). La rotación real de la credencial inicial en el entorno publicado no se ejecuta desde este repositorio | Pendiente de evidencia manual de Luciano |
@@ -34,9 +34,9 @@ Estados: `Cubierto (evidencia)`, `Cubierto por decisión de política de Luciano
 | Estado | Ítems |
 |---|---|
 | Cubierto (evidencia) | 1, 2, 3, 4, 5, 6, 9, 11 (app), 12, 13, 14, 16, 17, 18 (app) = 14 |
-| Parcial | 7, 8, 15 = 3 |
-| Cubierto por decisión de política de Luciano (2026-12-09) | 19, 20 = 2 |
-| Pendiente de evidencia manual de Luciano | 10 = 1 |
+| Parcial | 7, 8, 15 = 3 (el 7 es del repositorio y **espera la decisión de Luciano en el gate F4**: aceptar como deuda o agregar la prueba; el resto de 8 y 15 es de operaciones) |
+| Cubierto por decisión de política de Luciano (2026-12-09) | 20 = 1 |
+| Pendiente de evidencia manual de Luciano | 10, 19 = 2 |
 | Fuera del repositorio (operaciones) | Componentes de 8 (HSTS), 11 (backup real), 15 (retención), 18 (Cloudflare Access): anotados dentro de las filas |
 
 ## Resumen de la evidencia por área
