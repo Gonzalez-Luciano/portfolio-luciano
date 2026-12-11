@@ -1066,7 +1066,7 @@ Comprobar el funcionamiento completo antes del lanzamiento.
 
 ## Animaciones
 
-- [x] Mouse. — `motion.spec.ts` (rueda del ratón, ráfagas y deltas tipo muesca; sin `preventDefault` en `wheel`). La rueda física real no se registró por separado.
+- [ ] Mouse. — `motion.spec.ts` (rueda del ratón, ráfagas y deltas tipo muesca; sin `preventDefault` en `wheel`). **Parcial:** automatizado con eventos de rueda de Playwright; la rueda física real no tiene veredicto de Luciano.
 - [ ] Touchpad. — **Pendiente de Luciano:** simulado con deltas pequeños continuos; touchpad real no probado.
 - [ ] Touch. — **Pendiente de Luciano:** eventos táctiles CDP solo en Chromium móvil; dedo real en iPhone/Android no probado.
 - [x] Teclado. — `motion.spec.ts` > input modalities (PageDown, Espacio, flechas, Inicio, Fin).

@@ -4,6 +4,8 @@
 
 Este documento describe el contrato de aplicación y de release que el repositorio entrega al flujo operativo `vps_ops_claude`. No es un checklist para que un agente del repositorio instale, configure u opere el VPS: **ningún agente del repositorio entra al VPS**.
 
+> **Nota:** el párrafo de estado de abajo (2026-10-23, era `v0.9.0`/`v0.9.1`) es histórico. El handoff vigente es la sección "Handoff operativo de `v1.0.0`"; su upgrade asume que operaciones corre `v0.9.2`, y el repositorio no conoce el estado real del VPS.
+>
 > **Estado actual (2026-10-23): el portfolio existe en producción.** Fue desplegado por operaciones, fuera de este repositorio, y hoy corre `portfolio-web` `v0.9.1`, `portfolio-api` y `portfolio-gateway` basados en `v0.9.0` (el gateway con un override temporal de operaciones que enruta `livewire.min.js`) y `mysql:8.4.11`. La release a desplegar a continuación es **`v0.9.2`** (mantenimiento y seguridad; ver su handoff más abajo). Los deployments posteriores siguen siendo responsabilidad de `vps_ops_claude`; el repositorio no los ejecuta. Los registros de `v0.9.0` y `v0.9.1` más abajo se conservan como historial de release.
 >
 > **Excepción de roadmap autorizada (2026-09-22).** `v0.9.0` se produjo por decisión humana explícita de Luciano para publicar el portfolio antes de cerrar los gates normales, porque lo necesita en su CV. **Fase 9 (seguridad y endurecimiento) y Fase 10 (pruebas y control de calidad) permanecen OPEN**; sus tareas no se marcaron como hechas. `v0.9.0` es una release desplegable y funcional, no el cierre del roadmap. `v1.0.0` queda reservada para cuando Fases 9 y 10 estén completas y la imagen social final esté integrada. Ver `ROADMAP.md`, sección de la excepción.
