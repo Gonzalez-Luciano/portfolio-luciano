@@ -10,7 +10,7 @@ Este documento describe el contrato de aplicación y de release que el repositor
 >
 > **Excepción de roadmap autorizada (2026-09-22).** `v0.9.0` se produjo por decisión humana explícita de Luciano para publicar el portfolio antes de cerrar los gates normales, porque lo necesita en su CV. **Fase 9 (seguridad y endurecimiento) y Fase 10 (pruebas y control de calidad) permanecen OPEN**; sus tareas no se marcaron como hechas. `v0.9.0` es una release desplegable y funcional, no el cierre del roadmap. `v1.0.0` queda reservada para cuando Fases 9 y 10 estén completas y la imagen social final esté integrada. Ver `ROADMAP.md`, sección de la excepción.
 
-> **Estado de `v1.0.0` (2026-12-11): release candidate en preparación, aún no publicada.** La rama `feat/v1.0.0-release-readiness` (PR en borrador #3) cierra en el repositorio las Fases 9 y 10 y la integración de la imagen social; ver el handoff de `v1.0.0` más abajo y `ROADMAP.md`. Mientras no exista el tag, el GitHub Release ni las imágenes GHCR, **operaciones no debe desplegar `v1.0.0`**: los digests de esa release se registran únicamente tras su publicación. La versión anterior publicada sigue siendo `v0.9.2`.
+> **Estado de `v1.0.0` (2026-12-13): publicada. El deployment en el VPS NO fue ejecutado por este repositorio.** El tag anotado `v1.0.0` está sobre el commit de merge `fa32b30e290404062f0917a26710f1f8785334af` de `main`, existe el GitHub Release (https://github.com/Gonzalez-Luciano/portfolio-luciano/releases/tag/v1.0.0) y las tres imágenes están en GHCR; commit y digests están en el registro de releases y en el handoff de `v1.0.0` más abajo. Operaciones (`vps_ops_claude`) puede desplegar `v1.0.0` por digest exacto; el repositorio no conoce ni ejecuta el estado real del VPS. La versión anterior publicada es `v0.9.2`.
 
 La secuencia de responsabilidad es:
 
@@ -508,33 +508,34 @@ Reglas:
 | `v0.9.2` | `bca7fb296e13219f40c2c73392e970e2f1101641` | `ghcr.io/gonzalez-luciano/portfolio-web:v0.9.2` | `sha256:5c42e37bfa70fa2fe331a2488e04870d820d66a929523fba18697b4b73a826ec` | Schema hasta `2026_09_15_000005_add_location_to_profiles` (sin cambios desde `v0.9.0`) |
 | `v0.9.2` | `bca7fb296e13219f40c2c73392e970e2f1101641` | `ghcr.io/gonzalez-luciano/portfolio-api:v0.9.2` | `sha256:003328d0a31d581a58d5fb76cce3e5a18f136202923c99835ad28996073ad5a5` | Schema hasta `2026_09_15_000005_add_location_to_profiles` (sin cambios desde `v0.9.0`) |
 | `v0.9.2` | `bca7fb296e13219f40c2c73392e970e2f1101641` | `ghcr.io/gonzalez-luciano/portfolio-gateway:v0.9.2` | `sha256:1c15da8f1a3d8bd4b3a398840f0d50263a402030c0a54afa3206d16714d1c576` | — |
+| `v1.0.0` | `fa32b30e290404062f0917a26710f1f8785334af` | `ghcr.io/gonzalez-luciano/portfolio-web:v1.0.0` | `sha256:04faab76dafddf81c53c91b339e5271a7c3cdaaf24f6b2b060db88fa787f8326` | Sin migraciones nuevas: schema hasta `2026_09_15_000005_add_location_to_profiles` (sin cambios desde `v0.9.0`) |
+| `v1.0.0` | `fa32b30e290404062f0917a26710f1f8785334af` | `ghcr.io/gonzalez-luciano/portfolio-api:v1.0.0` | `sha256:2508b95eda62aed37606d1dce5df0dbd505afd679b2cf03d0f2e1e71139497b6` | Sin migraciones nuevas (igual que arriba) |
+| `v1.0.0` | `fa32b30e290404062f0917a26710f1f8785334af` | `ghcr.io/gonzalez-luciano/portfolio-gateway:v1.0.0` | `sha256:63a84042f4c891f396e8eebfb295042b7c65f5f194dabb809489dad5ade2cb5e` | — |
 
-| `v1.0.0` | se registra tras la publicación | `ghcr.io/gonzalez-luciano/portfolio-web:v1.0.0` | se registran tras la publicación | Sin migraciones nuevas: schema hasta `2026_09_15_000005_add_location_to_profiles` (sin cambios desde `v0.9.0`) |
-| `v1.0.0` | se registra tras la publicación | `ghcr.io/gonzalez-luciano/portfolio-api:v1.0.0` | se registran tras la publicación | Sin migraciones nuevas (igual que arriba) |
-| `v1.0.0` | se registra tras la publicación | `ghcr.io/gonzalez-luciano/portfolio-gateway:v1.0.0` | se registran tras la publicación | — |
-
-Las tres filas de `v1.0.0` son un marcador: esa release todavía no existe y no hay digests que desplegar.
+Los digests de `v1.0.0` son los del índice de la imagen (`linux/amd64`). Cada imagen lleva los tags `v1.0.0`, `sha-fa32b30e290404062f0917a26710f1f8785334af` y `latest`; `v1.0.0` y `sha-<commit>` resuelven al mismo digest en las tres. Las etiquetas OCI `org.opencontainers.image.version=v1.0.0` y `org.opencontainers.image.revision=fa32b30e290404062f0917a26710f1f8785334af` se verificaron en la configuración de cada imagen. Los paquetes de GHCR son públicos.
 
 MySQL no se versiona con la release: usa la imagen oficial `mysql:8.4.13`.
 
 ## Handoff operativo de `v1.0.0`
 
-**Estado: pendiente de publicación.** Este handoff describe lo que contiene la rama de la release candidate para que operaciones lo conozca de antemano. No es un permiso de deployment: operaciones despliega solo una release ya publicada, por digest exacto, y este documento se completa con esos digests después del tag. Ningún valor real de secreto aparece aquí. El repositorio no ejecuta nada de esto.
+**Estado: publicada (2026-12-13); deployment en el VPS NO ejecutado.** Este handoff describe la release `v1.0.0` ya publicada. No es un permiso de deployment ni un registro de que ocurrió: operaciones despliega por digest exacto, desde su propio contexto. Ningún valor real de secreto aparece aquí. El repositorio no ejecuta nada de esto.
 
 ### Identidad de la release
 
-- Tag: `v1.0.0` (anotado, sobre el commit de merge a `main`; **aún no creado**).
-- Commit: se registra tras la publicación.
-- GitHub Release: se registra tras la publicación.
+- Tag: `v1.0.0` (anotado, sobre el commit de merge a `main`).
+- Commit: `fa32b30e290404062f0917a26710f1f8785334af` (merge del PR #3 a `main`).
+- GitHub Release: https://github.com/Gonzalez-Luciano/portfolio-luciano/releases/tag/v1.0.0
+- Workflow de release: run `49139260579`, success. CI sobre `main`: run `49138490304`, success.
+- Verificación posterior: las tres imágenes se instalaron por digest en un proyecto Compose local aislado y el smoke dio 181/181 (analítica apagada).
 - Imágenes (los tags `v1.0.0` y `sha-<commit>` deben resolver al mismo digest; desplegar por digest):
 
 ```text
-ghcr.io/gonzalez-luciano/portfolio-web     @ sha256:<se registran tras la publicación>
-ghcr.io/gonzalez-luciano/portfolio-api     @ sha256:<se registran tras la publicación>
-ghcr.io/gonzalez-luciano/portfolio-gateway @ sha256:<se registran tras la publicación>
+ghcr.io/gonzalez-luciano/portfolio-web     @ sha256:04faab76dafddf81c53c91b339e5271a7c3cdaaf24f6b2b060db88fa787f8326
+ghcr.io/gonzalez-luciano/portfolio-api     @ sha256:2508b95eda62aed37606d1dce5df0dbd505afd679b2cf03d0f2e1e71139497b6
+ghcr.io/gonzalez-luciano/portfolio-gateway @ sha256:63a84042f4c891f396e8eebfb295042b7c65f5f194dabb809489dad5ade2cb5e
 ```
 
-El `.env.production.example` todavía referencia `v0.9.0` en `WEB_IMAGE`/`API_IMAGE`: es un ejemplo, y producción fija los digests de `v1.0.0` en el override de operaciones.
+El `.env.production.example` referencia los tags `v1.0.0` solo como ejemplo; producción fija los digests de arriba en el override de operaciones.
 
 ### Cambios desde `v0.9.2`
 
