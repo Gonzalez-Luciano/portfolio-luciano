@@ -73,5 +73,16 @@ Ejecución `48877409340` (evento `pull_request`, PR 3 en borrador) sobre el HEAD
 - Revisión visual y de contenido del RC por Luciano (checklist de la puerta F4).
 - Google Search Console, indexación real, validadores de tarjetas sociales externos y analítica Umami real (la analítica quedó apagada).
 - Producción, VPS, Cloudflare, DNS, Caddy global y HSTS en el borde; no se ejecutó nada contra ellos.
-- Digests de GHCR y el workflow de publicación: aún no existe release; se registran tras publicar.
+- Digests de GHCR y el workflow de publicación: no existían al momento de esta verificación; ver la sección "Publicación" al final.
 - La revisión independiente final (F3) y la aprobación final de Luciano. **Luciano todavía no dio la aprobación manual final de la release candidate** (el 2026-12-13 decidió sobre la deuda registrada: ver `V1_ERROR_REPORT.md` sección 6).
+
+## Publicación
+
+`v1.0.0` se publicó después de esta verificación (2026-12-13), sin cambios de código posteriores al RC en este registro.
+
+- Commit de merge en `main`: `fa32b30e290404062f0917a26710f1f8785334af` (tag anotado `v1.0.0`).
+- GitHub Release: https://github.com/Gonzalez-Luciano/portfolio-luciano/releases/tag/v1.0.0
+- Workflow de release: run `49139260579`, success. CI sobre `main`: run `49138490304`, success.
+- Imágenes en GHCR (tags `v1.0.0`, `sha-<commit>`, `latest`; `v1.0.0` y `sha-<commit>` con el mismo digest): los digests están en `docs/DEPLOYMENT.md`.
+- Verificación de las imágenes publicadas: etiquetas OCI `version` y `revision` correctas; instaladas por digest en un proyecto local aislado con smoke 181/181 (analítica apagada).
+- No se ejecutó nada contra el VPS ni producción: **deployment NO ejecutado**.

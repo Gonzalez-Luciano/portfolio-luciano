@@ -53,13 +53,17 @@
 > repositorio.** Los deployments posteriores, incluido el de `v0.9.2`, siguen
 > siendo responsabilidad de `vps_ops_claude`.
 >
-> ## `v1.0.0` — hito de release readiness (2026-12-11)
+> ## `v1.0.0` — publicada (2026-12-13)
 >
-> Trabajo en la rama `feat/v1.0.0-release-readiness` (PR en borrador #3, **no
-> fusionado**). **`v1.0.0` todavía no existe**: no hay tag, GitHub Release ni
-> imágenes GHCR; eso corresponde a la Fase 11 normal, después de la aprobación
-> final de Luciano. Esta sección registra lo que la rama ya tiene, con el
-> documento de evidencia de cada punto; no es un cierre de release.
+> **`v1.0.0` está publicada.** Commit de merge `fa32b30e290404062f0917a26710f1f8785334af` en `main` (PR #3),
+> tag anotado `v1.0.0`, GitHub Release
+> https://github.com/Gonzalez-Luciano/portfolio-luciano/releases/tag/v1.0.0,
+> workflow de release run `49139260579` (success), CI en `main` run
+> `49138490304` (success) e imágenes en GHCR (`v1.0.0`, `sha-<commit>`, `latest`)
+> con digests registrados en `docs/DEPLOYMENT.md`. **El deployment en el VPS NO
+> fue ejecutado** desde el repositorio y la Fase 12 sigue abierta. Lo que sigue
+> documenta lo que contiene la release, con el documento de evidencia de cada
+> punto.
 >
 > - **Fase 8 (imagen social).** Tarjeta `1200 × 630` integrada y aprobada por
 >   Luciano (2026-12-08: "1. Aprobado 2. Aprobado 3. Aprobado 4. Aprobado");
@@ -98,9 +102,8 @@
 >   nombrar empleadores, clientes y proveedores; la decisión final sobre los CV
 >   de producción es suya (ver `docs/PROJECT.md`).
 >
-> Pendiente para publicar `v1.0.0`: aprobación final de Luciano, merge del PR a
-> `main`, tag anotado, workflow de release, digests registrados en
-> `docs/DEPLOYMENT.md` y este documento. **Sin deployment desde el repositorio.**
+> Pendiente fuera del repositorio: deployment en el VPS y verificación externa
+> de Search Console (Fase 12). **Sin deployment desde el repositorio.**
 
 ## 1. Visión
 
@@ -1262,10 +1265,10 @@ No se fijan antes de inspeccionar la implementación real; se registran cuando s
 - [x] Crear el workflow de release disparado por tag versionado, con permisos mínimos para publicar Packages.
 - [x] Etiquetar las imágenes al menos por versión de release y por commit SHA; `latest`, si existe, es solo comodidad.
 - [x] Confirmar `main` aprobada, CI verde, runtime productivo local PASS, smoke local PASS y working tree limpio antes del tag.
-- [x] Crear el tag versionado (por ejemplo `v1.0.0`) sobre el commit aprobado de `main`.
-- [x] Publicar GitHub Release cuando corresponda.
-- [x] Publicar las imágenes productivas en GHCR.
-- [x] Registrar versión, commit y digest `sha256` de cada imagen.
+- [x] Crear el tag versionado (por ejemplo `v1.0.0`) sobre el commit aprobado de `main`. — `v1.0.0` (anotado) sobre `fa32b30e290404062f0917a26710f1f8785334af`.
+- [x] Publicar GitHub Release cuando corresponda. — https://github.com/Gonzalez-Luciano/portfolio-luciano/releases/tag/v1.0.0
+- [x] Publicar las imágenes productivas en GHCR. — workflow de release run `49139260579`, success; tags `v1.0.0`, `sha-<commit>` y `latest`.
+- [x] Registrar versión, commit y digest `sha256` de cada imagen. — en `docs/DEPLOYMENT.md` (registro de releases y handoff de `v1.0.0`).
 - [x] Confirmar que artefactos, imágenes y logs de CI no exponen secretos ni contenido confidencial.
 
 ### Contrato de rollback
