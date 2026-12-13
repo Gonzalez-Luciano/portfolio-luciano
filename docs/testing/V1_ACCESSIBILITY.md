@@ -46,7 +46,7 @@ Falsabilidad demostrada: al inyectar `<button></button>` y `<img>` sin `alt`, ax
 
 No se modificó ningún token ni marcado: no se encontró ningún defecto real de accesibilidad. No hay correcciones `fix(web)` en este cambio.
 
-### 4.1 Hallazgos abiertos
+### 4.1 Hallazgos (estado: F-1 cerrado por Luciano el 2026-12-10)
 
 **F-1 (CERRADO, aceptado por Luciano) — contraste de peor caso 2,5:1 en el texto del beat 3 sobre halos de estrellas (móvil, ~80 % de scroll).** Verificado visualmente por Luciano el 2026-12-10: "Se ve bien, no hace falta un cambio." Sin cambio de código. La medición de 2,5:1 se conserva como historia; CI sigue sin verificar el contraste a nivel de píxel de la escena.
 

@@ -96,7 +96,7 @@ Observables (el progreso de scroll es estado de React y no se expone): opacidad 
 
 ### Estado de los hallazgos A-1 y A-2
 
-- **A-1** — `decoder.configure()` ausente: el banco de frames nunca se activa (Chromium 159: canvas en opacidad 0 tras 8 s; `decode` lanza `InvalidStateError`). Las aserciones de hash de canvas son letra muerta hasta que se decida. Corregido por desactivación explícita del banco de frames (WebCodecs correcto diferido a v1.0.1).
+- **A-1** — `decoder.configure()` ausente: el banco de frames nunca se activa (Chromium 159: canvas en opacidad 0 tras 8 s; `decode` lanza `InvalidStateError`). Las aserciones de hash de canvas siguen siendo código inerte mientras el banco de frames esté desactivado (hasta v1.0.1). Corregido por desactivación explícita del banco de frames (WebCodecs correcto diferido a v1.0.1).
 - **A-2** — corregido en F3: bucle rAF bajo demanda; 0/s en reposo y con el estado oculto simulado (antes 61/s Chromium, 88-100/s Firefox, 3-6/s WebKit). Los dos `test.fixme` son ahora pruebas reales.
 
 ### Falsificabilidad de las pruebas de animación

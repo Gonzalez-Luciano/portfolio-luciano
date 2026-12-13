@@ -86,6 +86,7 @@ Reproducida y explicada. No es específica de `/en` ni de escritorio: en las 24 
 - Evidencia: traza CDP en Chromium de Playwright sobre la misma runtime (`/en`): la petición 2 tiene iniciador `script` con pila en `main-Dea2Jk1e.js`, sin `Range`, y se dispara en el evento `load` de la ventana (`startBank`). En 1x la segunda fue 2 329 302 B; en 4x, 473 B (misma página, mismo build): es una carrera de caché, no una diferencia de la página.
 - Causa de los 2,33 MB extra: `startBank()` hace `fetch(videoSrc)` completo para construir el banco de frames WebCodecs mientras el `<video>` ya está descargando el mismo archivo por Range. El MP4 se sirve sin `Cache-Control` (solo `ETag` y `Last-Modified`), de modo que si la primera respuesta aún no está en la caché HTTP el fetch vuelve a bajar todo el archivo; si ya está, sale una revalidación de 473 B.
 - Confirmación del hallazgo A-1: en esa misma traza, `VideoDecoder.prototype.configure` se llamó 0 veces (con `VideoDecoder` disponible), es decir, la descarga del banco no llega a decodificar nada; el fetch completo no aporta resultado visible y el scrub cae al camino de `video.currentTime`.
+- **Actualización 2026-12-13:** la doble descarga quedó resuelta por A-1 (`FRAME_BANK_ENABLED = false` en `useVideoScrub.ts`, que elimina el `fetch(videoSrc)` del banco, y `Cache-Control: public, max-age=86400` en `/media/*`). Lo de abajo es la medición histórica de v0.9.2.
 - Impacto: hasta +2,33 MB (+82 %) de transferencia por visita en un perfil de móvil/escritorio reales según la carrera de caché. No afecta a LCP/TBT en estas mediciones. No se corrigió (fuera de alcance de esta tarea): pendiente para Luciano. Opciones a evaluar: no iniciar el fetch hasta confirmar que el decodificador soporta el códec/`configure`, reutilizar la respuesta del `<video>`, o añadir `Cache-Control` al video.
 
 ### Fase 2 (contenido sintético publicado)
@@ -142,7 +143,7 @@ Imágenes locales (tamaño de `docker image ls`, v0.9.2 identificadas por la eti
 ### Interpretación
 
 - No hay regresión superior al 10 % en LCP, TBT ni JS transferido entre la fase 1 y la línea base. Las diferencias son ruido (LCP +4 %) o activos nuevos esperados (B6: `theme-init.js`).
-- El único hallazgo relevante de rendimiento es la doble descarga del MP4 (2,33 MB), anterior a este hito (ya estaba en v0.9.2) y no corregida aquí.
+- El único hallazgo relevante de rendimiento es la doble descarga del MP4 (2,33 MB), anterior a este hito (ya estaba en v0.9.2) y no corregida en esa medición (resuelta después por A-1: banco de frames desactivado y `Cache-Control` en `/media/*`, 2026-12-13).
 - Las puntuaciones se informan, no se persiguen: los valores sintéticos de Lighthouse no deben usarse como objetivo.
 
 ### Limitaciones

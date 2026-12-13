@@ -88,3 +88,13 @@ No se encontraron defectos de aplicación nuevos durante la regresión final de 
 | ID | Severidad | Estado | Descripción | Evidencia | Corrección |
 | --- | --- | --- | --- | --- | --- |
 | D-1 | Alta | Corregido (commit `fix(api): stop rate-limiter cache contention from failing concurrent requests`) | Al volver a cargar la página desde una misma IP después de más de un minuto, algunas de las 6 llamadas paralelas a `/api/v1` respondían HTTP 500: el contador del limitador (`CACHE_STORE=database`) había expirado y los `insert ignore into cache` concurrentes sobre la misma clave entraban en deadlock en InnoDB (1213). Un visitante real podía ver una sección fallida. La Fase C no lo veía porque cada prueba usaba otra IP. | D2: 20 deadlocks en unas 15 cargas desde una IP. Reproducido en una pila desechable con los contadores envejecidos: 66/240 (12 paralelas) y 79/300 (30 paralelas) respuestas 500. `RateLimiterStoreConcurrencyTest` (40 rondas deterministas: contador vencido y 10 procesos liberados a la vez) falló con el almacén `database` sin reintento en 12 de 12 ejecuciones (35 a 70 golpes fallidos de 400 por ejecución) y pasó con `limiter` en 10 de 10. | Almacén `limiter` (`App\Support\DeadlockRetryingDatabaseStore`: misma tabla, reemite los deadlocks), fijado con `CACHE_LIMITER_STORE=limiter` en `compose.production.yaml`. Después: 0/240, 0/300 y 0/300 con los contadores envejecidos, 0/600 en 100 cargas con expiración natural y 0 errores en el log. Se añadieron `infra/validation/limiter-burst.sh` y una comprobación de ráfaga paralela en el smoke (165 -> 166). |
+
+## 6. Decisiones de Luciano del 2026-12-13
+
+Palabras de Luciano: "1. los dejamos como post 2. agregalo 3. dejemoslo como deuda".
+
+- **Sanitización (Fase 9, sin suite dedicada de sanitización de HTML):** aceptada como deuda posterior a v1.0.0. Estado: Aceptado por Luciano (2026-12-13); la prueba no existe.
+- **Opcionales de la revisión de seguridad O1 a O12** (sección 2.2): quedan como deuda registrada posterior a v1.0.0, aceptados por Luciano (2026-12-13). Donde la tabla dice "Abierto - pendiente de decisión de Luciano", léase: decidido, queda como deuda posterior.
+- **Diferimientos menores B6, B12, B13, C4 y C5** (sección 3): igual, deuda registrada posterior a v1.0.0, aceptada por Luciano (2026-12-13). El menor de B1 y el de C10 no se mencionaron en esa decisión y conservan su estado.
+- Se autorizó además completar en `AGENTS.md` la excepción a la regla de no publicar datos confidenciales del empleador o clientes cuando Luciano decide divulgarlos explícitamente (alineada con `docs/PROJECT.md`).
+- **Aprobación final de la release candidate: todavía NO la dio Luciano.**

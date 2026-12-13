@@ -939,7 +939,7 @@ Fase 12.
 > (apuntada en cada línea; matriz completa en `docs/security/SECURITY_CHECKLIST.md`).
 > Luciano aprobó el gate de seguridad ("1 Aprobado", 2026-12-09; veredicto por
 > punto, no por fila). Quedan abiertas tres tareas: **Sanitización** (parcial, sin
-> suite dedicada de HTML), **Rotación de credenciales iniciales** (la rotación real
+> suite dedicada de HTML; **aceptada como deuda posterior a v1.0.0 por Luciano el 2026-12-13**), **Rotación de credenciales iniciales** (la rotación real
 > en el entorno publicado es de Luciano/operaciones) y **Revisión del CV público**
 > (la carga y la decisión final de los CV de producción son de Luciano; metadatos
 > de PDF sin inspeccionar). Los componentes que son de operaciones (HSTS en el
@@ -959,7 +959,7 @@ Preparar el sistema para exposición pública.
 - [x] CORS por dominio. — `docs/security/SECURITY_CHECKLIST.md` fila 4; `PublicApiCorsTest` (Fase C, C9).
 - [x] Validación de archivos. — `docs/security/FILE_SECURITY.md`; `UploadSecurityTest`; reglas de subida temporal de Livewire. Riesgos residuales documentados (sin re-codificación de imágenes; PDF por magic bytes).
 - [x] Límites de tamaño. — `UploadSecurityTest` y límite de subida temporal de Livewire (`docs/security/SECURITY_CHECKLIST.md` fila 6).
-- [ ] Sanitización. — **Parcial:** validación de servidor, API Resources y un frontend sin `innerHTML`/`dangerouslySetInnerHTML`, pero sin suite dedicada de sanitización de HTML (`docs/security/SECURITY_CHECKLIST.md` fila 7). Sin decisión de Luciano sobre aceptarlo o agregar la prueba.
+- [ ] Sanitización. — **Parcial:** validación de servidor, API Resources y un frontend sin `innerHTML`/`dangerouslySetInnerHTML`, pero sin suite dedicada de sanitización de HTML (`docs/security/SECURITY_CHECKLIST.md` fila 7). **Aceptado como deuda posterior a v1.0.0 por Luciano (2026-12-13)**; queda sin marcar porque la prueba no existe.
 - [x] Cabeceras de seguridad. — `docs/security/SECURITY_CHECKLIST.md` fila 8; CSP del frontend, cabeceras del gateway y smoke de producción (`docs/testing/V1_PHASE_B.md`). **HSTS no lo emite el repositorio:** recomendación para operaciones en `docs/DEPLOYMENT.md`.
 - [x] Gestión de secretos. — `docs/security/SECRETS_POLICY.md`; gitleaks sobre el historial en CI (0 hallazgos).
 - [ ] Rotación de credenciales iniciales. — El comando `portfolio:reset-admin-password` y su política existen y están probados (`ResetAdminPasswordTest`), pero la rotación real de la credencial inicial en el entorno publicado no se ejecuta desde este repositorio: **pendiente de Luciano/operaciones en la Fase 12** (`docs/security/SECURITY_CHECKLIST.md` fila 10).
@@ -1153,9 +1153,9 @@ Que las imágenes compilen **no** es evidencia suficiente: el runtime productivo
 > **no se declara cerrado por completo.** Ambas fases tienen evidencia en la rama
 > y fueron aprobadas por Luciano en sus gates (B: 2026-12-09; C: 2026-12-10), pero
 > **queda una tarea abierta que es del repositorio**: Fase 9 **Sanitización**
-> (parcial: no hay una suite dedicada de sanitización de HTML y Luciano todavía no
-> decidió si la acepta como deuda o si se agrega la prueba; **pendiente de su
-> decisión en el gate F4**). El resto de lo abierto en esas fases es manual de
+> (parcial: no hay una suite dedicada de sanitización de HTML). **Luciano la aceptó
+> como deuda posterior a v1.0.0 el 2026-12-13**; sigue sin marcar y figura en
+> "Deuda registrada". El resto de lo abierto en esas fases es manual de
 > Luciano (accesibilidad manual, touchpad, touch, rotación, rotación de la
 > credencial inicial, revisión del CV público) o de operaciones, o está parcial por
 > límites de entorno (responsive, navegadores, pestaña en segundo plano). La
@@ -1453,9 +1453,9 @@ Mejorar el portfolio mediante evidencia y no por impulso.
 
 ## Deuda registrada al cerrar `v1.0.0` (candidata a `v1.0.1` o posterior)
 
-Pendientes conocidos que **no** bloquean `v1.0.0` según la evidencia de la rama; el detalle y los estados están en `docs/testing/V1_ERROR_REPORT.md`. Ninguno se resolvió ni se aceptó fuera de lo que ese informe indica.
+Pendientes conocidos que **no** bloquean `v1.0.0` según la evidencia de la rama; el detalle y los estados están en `docs/testing/V1_ERROR_REPORT.md`. El 2026-12-13 Luciano aceptó como deuda posterior a `v1.0.0` la Sanitización de la Fase 9, los opcionales de seguridad O1-O12 y los diferimientos menores B6, B12, B13, C4 y C5. Lo demás se acepta solo en la medida en que ese informe lo indica. **Aún no hay aprobación manual final de Luciano de la release candidate.**
 
-- [ ] **Pendiente de decisión de Luciano (gate F4):** Sanitización (Fase 9) sin suite dedicada de sanitización de HTML. Opciones: aceptarlo como deuda (y entonces queda registrado aquí) o agregar la prueba antes del tag. No hay decisión registrada.
+- [ ] Sanitización (Fase 9): sin suite dedicada de sanitización de HTML. **Aceptado como deuda por Luciano (2026-12-13).** Agregar la prueba queda para después de `v1.0.0`.
 - [ ] Implementar correctamente el banco de frames WebCodecs (falta `decoder.configure()`; hoy desactivado con `FRAME_BANK_ENABLED = false`), con medición previa y posterior. Decisión de Luciano: `v1.0.1`.
 - [ ] Subir Larastan del nivel 1 al 5 (295 hallazgos en el nivel 5; el nivel 2 muestra 106), sobre todo tipado genérico de `Model` en Filament y helpers de migraciones.
 - [ ] Ejecutar Firefox y WebKit en CI (hoy solo `chromium` y `mobile-chromium`) y probar Safari/iPhone y Chrome Android reales.

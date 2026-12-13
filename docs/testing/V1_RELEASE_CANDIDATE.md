@@ -74,4 +74,4 @@ Ejecución `48877409340` (evento `pull_request`, PR 3 en borrador) sobre el HEAD
 - Google Search Console, indexación real, validadores de tarjetas sociales externos y analítica Umami real (la analítica quedó apagada).
 - Producción, VPS, Cloudflare, DNS, Caddy global y HSTS en el borde; no se ejecutó nada contra ellos.
 - Digests de GHCR y el workflow de publicación: aún no existe release; se registran tras publicar.
-- La revisión independiente final (F3) y la aprobación final de Luciano.
+- La revisión independiente final (F3) y la aprobación final de Luciano. **Luciano todavía no dio la aprobación manual final de la release candidate** (el 2026-12-13 decidió sobre la deuda registrada: ver `V1_ERROR_REPORT.md` sección 6).
