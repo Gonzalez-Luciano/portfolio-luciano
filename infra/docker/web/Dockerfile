@@ -9,7 +9,7 @@
 # Requires BuildKit/buildx: the sibling Dockerfile.dockerignore replaces the
 # root .dockerignore, which excludes web/ and api/ for the development image.
 
-FROM node:24.18.0-bookworm-slim AS build
+FROM node:24.23.0-bookworm-slim AS build
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="${PNPM_HOME}:${PATH}"
@@ -28,7 +28,7 @@ COPY web/ ./
 # SEO, sitemap, robots and favicon contract against the real output.
 RUN pnpm build && pnpm verify:build
 
-FROM caddy:2.11.4-alpine AS runtime
+FROM caddy:2.11.9-alpine AS runtime
 
 COPY infra/docker/web/Caddyfile /etc/caddy/Caddyfile
 COPY infra/docker/web/entrypoint.sh /usr/local/bin/portfolio-web-entrypoint

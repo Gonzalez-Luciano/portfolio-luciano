@@ -21,6 +21,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\DB;
 
+/** @property-read Schema $form */
 final class EditSiteConfiguration extends Page implements HasForms
 {
     use InteractsWithForms;

@@ -88,6 +88,97 @@ header() {
     fi
 }
 
+# Response headers are fetched once per path: the gateway sends them on every
+# response, and re-fetching per assertion would trip the API rate limiter.
+declare -A HEADER_CACHE=()
+response_headers() {
+    local path="$1"
+    if [ -z "${HEADER_CACHE[$path]+set}" ]; then
+        HEADER_CACHE[$path]="$(curl -s -D - -o /dev/null "${BASE}${path}" | tr -d '\r')"
+    fi
+    printf '%s\n' "${HEADER_CACHE[$path]}"
+}
+
+# header_equals <name> <path> <header> <value>
+# The header must appear exactly once with exactly this value (any status).
+header_equals() {
+    local name="$1" path="$2" hname="$3" value="$4"
+    local matches count
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ \t]*/, ""); print}')"
+    count=0
+    [ -n "$matches" ] && count="$(printf '%s\n' "$matches" | wc -l)"
+    if [ "$count" = "1" ] && [ "$matches" = "$value" ]; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname}: got ${count} value(s) [${matches//$'\n'/ | }], expected exactly one: ${value})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# header_not_value <name> <path> <header> <value>
+# The header must not carry exactly this value (it may be absent or different).
+header_not_value() {
+    local name="$1" path="$2" hname="$3" value="$4"
+    local matches
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ 	]*/, ""); print}')"
+    if [ "$matches" != "$value" ]; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname} unexpectedly equals: ${value})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# header_matches <name> <path> <header> <extended-regex>
+# The header must appear exactly once and match (case-sensitive) the regex.
+header_matches() {
+    local name="$1" path="$2" hname="$3" regex="$4"
+    local matches count
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ 	]*/, ""); print}')"
+    count=0
+    [ -n "$matches" ] && count="$(printf '%s
+' "$matches" | wc -l)"
+    if [ "$count" = "1" ] && printf '%s' "$matches" | grep -Eq "$regex"; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname}: got ${count} value(s) [${matches//$'
+'/ | }], expected one matching: ${regex})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# header_lacks <name> <path> <header> <regex>
+# The header's value(s) must not match the regex.
+header_lacks() {
+    local name="$1" path="$2" hname="$3" regex="$4"
+    local matches
+    matches="$(response_headers "$path" | awk -v h="${hname,,}:" 'index(tolower($0), h)==1 {sub(/^[^:]*:[ 	]*/, ""); print}')"
+    if ! printf '%s' "$matches" | grep -Eq "$regex"; then
+        green "PASS  ${name} (${path} ${hname})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (${path} ${hname} matches forbidden: ${regex})"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# header_absent <name> <path> <header>
+header_absent() {
+    local name="$1" path="$2" hname="$3"
+    local headers
+    headers="$(response_headers "$path")"
+    if contains $'\n'"${headers,,}" $'\n'"${hname,,}:"; then
+        red "FAIL  ${name} (${path} must not carry ${hname})"
+        FAIL=$((FAIL + 1))
+    else
+        green "PASS  ${name} (${path} has no ${hname})"
+        PASS=$((PASS + 1))
+    fi
+}
+
 # redirect <name> <path> <expected-code> <expected-location>
 redirect() {
     local name="$1" path="$2" expected="$3" location="$4"
@@ -119,6 +210,30 @@ laravel_reached() {
         PASS=$((PASS + 1))
     else
         red "FAIL  ${name} (${method} ${path} -> ${code}, not answered by Laravel)"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# parallel_api <name> <path...>
+# Fires every path at once from this one client, the way a page load does, and
+# requires each to answer 200 or 404 (404 = nothing published yet); a 5xx or a
+# 429 fails. The rate limiter's counter row for this client is shared by all of
+# them. The deterministic reproduction of the limiter deadlock (counter rows
+# aged past expiry, many rounds) is infra/validation/limiter-burst.sh.
+parallel_api() {
+    local name="$1" path codes code bad=""
+    shift
+    local args=()
+    for path in "$@"; do args+=(-o /dev/null "${BASE}${path}"); done
+    codes="$(curl -s -Z --parallel-immediate --parallel-max "$#" -w '%{http_code}\n' "${args[@]}" | tr -d '\r')"
+    for code in $codes; do
+        case "$code" in 200|404) ;; *) bad="${bad} ${code}" ;; esac
+    done
+    if [ -z "$bad" ] && [ "$(printf '%s\n' "$codes" | grep -c .)" = "$#" ]; then
+        green "PASS  ${name} ($# parallel requests, no 5xx/429)"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  ${name} (unexpected statuses:${bad:- missing responses})"
         FAIL=$((FAIL + 1))
     fi
 }
@@ -181,11 +296,116 @@ body    "sitemap urls"              /sitemap.xml              '<loc>https://luci
 status  "robots"                    /robots.txt               200
 body    "robots sitemap"            /robots.txt               'Sitemap: https://lucianogonzalez.dev/sitemap.xml'
 
+echo "-- indexation readiness --"
+# Repository-side readiness for Search Console (docs/runbooks/SEARCH_CONSOLE.md).
+# These checks prove what the application serves; they say nothing about whether
+# Google has indexed anything.
+robots_body="$(curl -s "${BASE}/robots.txt")"
+if contains "$robots_body" 'User-agent: *' && contains "$robots_body" 'Allow: /' && ! contains "${robots_body,,}" 'disallow'; then
+    green "PASS  robots allows all crawlers (no Disallow)"
+    PASS=$((PASS + 1))
+else
+    red "FAIL  robots allows all crawlers (robots.txt must allow / and carry no Disallow)"
+    FAIL=$((FAIL + 1))
+fi
+# Google accepts both XML media types for a sitemap; the static server sends text/xml.
+sitemap_type="$(curl -s -o /dev/null -w '%{content_type}' "${BASE}/sitemap.xml")"
+if [[ "${sitemap_type,,}" == application/xml* || "${sitemap_type,,}" == text/xml* ]]; then
+    green "PASS  sitemap is xml (${sitemap_type})"
+    PASS=$((PASS + 1))
+else
+    red "FAIL  sitemap is xml (/sitemap.xml content type: ${sitemap_type})"
+    FAIL=$((FAIL + 1))
+fi
+sitemap_body="$(curl -s "${BASE}/sitemap.xml")"
+sitemap_ok=1
+for loc in 'https://lucianogonzalez.dev/' 'https://lucianogonzalez.dev/en'; do
+    [ "$(printf '%s\n' "$sitemap_body" | grep -c "<loc>${loc}</loc>")" = "1" ] || sitemap_ok=0
+done
+# Reciprocal alternates: each of the two URLs lists the same three alternates,
+# so every alternate appears exactly twice in the whole sitemap.
+for alt in 'hreflang="es" href="https://lucianogonzalez.dev/"' 'hreflang="en" href="https://lucianogonzalez.dev/en"' 'hreflang="x-default" href="https://lucianogonzalez.dev/"'; do
+    [ "$(printf '%s\n' "$sitemap_body" | grep -c "rel=\"alternate\" ${alt}")" = "2" ] || sitemap_ok=0
+done
+if [ "$sitemap_ok" = "1" ] && [ "$(printf '%s\n' "$sitemap_body" | grep -c '<loc>')" = "2" ]; then
+    green "PASS  sitemap lists / and /en with reciprocal hreflang and x-default"
+    PASS=$((PASS + 1))
+else
+    red "FAIL  sitemap lists / and /en with reciprocal hreflang and x-default"
+    FAIL=$((FAIL + 1))
+fi
+for p in / /en; do
+    html="$(curl -s "${BASE}${p}")"
+    if contains "$html" '<link rel="alternate" hreflang="es" href="https://lucianogonzalez.dev/">' \
+        && contains "$html" '<link rel="alternate" hreflang="en" href="https://lucianogonzalez.dev/en">' \
+        && contains "$html" '<link rel="alternate" hreflang="x-default" href="https://lucianogonzalez.dev/">'; then
+        green "PASS  hreflang es/en/x-default in the document (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  hreflang es/en/x-default in the document (${p})"
+        FAIL=$((FAIL + 1))
+    fi
+    header_absent "frontend document has no X-Robots-Tag" "$p" 'X-Robots-Tag'
+    if contains "${html,,}" 'name="robots"' && ! contains "${html,,}" 'noindex'; then
+        green "PASS  robots meta allows indexing, no noindex (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  robots meta allows indexing, no noindex (${p})"
+        FAIL=$((FAIL + 1))
+    fi
+    # Structured data: the JSON-LD block must parse and describe Person + WebSite.
+    ld="$(printf '%s' "$html" | tr -d '\n' | sed -n 's#.*<script type="application/ld+json">\(.*\)#\1#p' | sed 's#</script>.*##')"
+    ld_types=""
+    ld_unparsed=0
+    if command -v node >/dev/null 2>&1; then
+        ld_types="$(printf '%s' "$ld" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(JSON.parse(d)["@graph"].map(n=>n["@type"]).sort().join(" "))}catch(e){}})' 2>/dev/null)"
+    elif command -v python3 >/dev/null 2>&1; then
+        ld_types="$(printf '%s' "$ld" | python3 -c 'import json,sys; print(" ".join(sorted(n["@type"] for n in json.load(sys.stdin)["@graph"])))' 2>/dev/null)"
+    else
+        echo "NOTE  no node/python3: JSON-LD is only checked for its @type markers (${p})"
+        contains "$ld" '"@type":"Person"' && contains "$ld" '"@type":"WebSite"' && { ld_types="Person WebSite"; ld_unparsed=1; }
+    fi
+    ld_types="${ld_types//$'\r'/}"
+    if [ "$ld_types" = "Person WebSite" ] && [ "$ld_unparsed" = "1" ]; then
+        green "PASS  JSON-LD markers present (unparsed) for Person + WebSite (${p})"
+        PASS=$((PASS + 1))
+    elif [ "$ld_types" = "Person WebSite" ]; then
+        green "PASS  JSON-LD parses as Person + WebSite (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  JSON-LD parses as Person + WebSite (${p}: got '${ld_types}')"
+        FAIL=$((FAIL + 1))
+    fi
+done
+
+# A crawler user agent must get exactly what everyone else gets: same status and
+# same body. Nothing in this repository blocks or varies by user agent.
+GOOGLEBOT_UA='Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+digest() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
+for p in / /en /sitemap.xml /robots.txt; do
+    plain="$(curl -s -w '\n%{http_code}' "${BASE}${p}" | digest)"
+    bot="$(curl -s -w '\n%{http_code}' -A "$GOOGLEBOT_UA" "${BASE}${p}" | digest)"
+    code="$(curl -s -o /dev/null -w '%{http_code}' -A "$GOOGLEBOT_UA" "${BASE}${p}")"
+    if [ "$code" = "200" ] && [ "$plain" = "$bot" ]; then
+        green "PASS  Googlebot user agent gets the same status and body (${p})"
+        PASS=$((PASS + 1))
+    else
+        red "FAIL  Googlebot user agent gets the same status and body (${p} -> ${code})"
+        FAIL=$((FAIL + 1))
+    fi
+done
+
 echo "-- favicon --"
 status  "favicon.ico"               /favicon.ico              200
 status  "favicon 32"                /favicon-32x32.png        200
 status  "favicon 16"                /favicon-16x16.png        200
 status  "apple touch icon"          /apple-touch-icon.png     200
+
+echo "-- social card --"
+status  "social image"              /social/luciano-gonzalez-social.jpg 200
+header  "social image is jpeg"      /social/luciano-gonzalez-social.jpg 'Content-Type: image/jpeg'
+body    "spanish og:image"          /                         'og:image" content="https://lucianogonzalez.dev/social/luciano-gonzalez-social.jpg"'
+body    "english og:image"          /en                       'og:image" content="https://lucianogonzalez.dev/social/luciano-gonzalez-social.jpg"'
 
 echo "-- not found --"
 status  "unknown page"              /this-page-does-not-exist 404
@@ -196,8 +416,10 @@ status  "missing media"             /media/does-not-exist.mp4 404
 status  "development path is gone"  /src/main.tsx             404
 
 echo "-- runtime configuration --"
-# Present or absent, this endpoint is never cacheable. A 404 is the intentional
-# analytics-OFF state, not a failure.
+# Analytics OFF is a 200 with body {} (never a 404, so the browser console stays
+# clean); ON carries the umami entry. Either way it is never cacheable.
+status  "runtime-config is 200"     /runtime-config.json      200
+header  "runtime-config json"       /runtime-config.json      'Content-Type: application/json'
 header  "runtime-config no-store"   /runtime-config.json      'Cache-Control: no-store'
 header  "runtime-config noindex"    /runtime-config.json      'X-Robots-Tag: noindex, nofollow'
 
@@ -220,6 +442,11 @@ body    "api error envelope"        /api/v1/es/nope           '"code":"not_found
 status  "api unsupported locale"    /api/v1/fr/profile        404
 status  "api unknown resource"      /api/v1/es/nope           404
 status  "laravel health"            /up                       200
+parallel_api "parallel page-load burst (one client)" \
+    /api/v1/es/profile /api/v1/es/site /api/v1/es/experiences \
+    /api/v1/es/work-cases /api/v1/es/projects /api/v1/es/technologies \
+    /api/v1/en/profile /api/v1/en/site /api/v1/en/experiences \
+    /api/v1/en/work-cases /api/v1/en/projects /api/v1/en/technologies
 
 echo "-- managed media and CV downloads --"
 # These follow publication state: 200 once an administrator has published the
@@ -238,9 +465,113 @@ status  "admin login page"          /admin/login              200
 echo "-- livewire runtime --"
 livewire_runtime
 
+echo "-- security headers --"
+PERMISSIONS_POLICY='camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=()'
+ADMIN_CSP="frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+# Every gateway response carries the baseline, whatever the status or upstream.
+for p in / /en /api/v1 /admin/login /cv/luciano-gonzalez-es.pdf /does-not-exist-xyz /__gateway/health; do
+    header_equals "nosniff"             "$p" 'X-Content-Type-Options'     'nosniff'
+    header_equals "referrer policy"     "$p" 'Referrer-Policy'            'strict-origin-when-cross-origin'
+    header_equals "frame options"       "$p" 'X-Frame-Options'            'DENY'
+    header_equals "permissions policy"  "$p" 'Permissions-Policy'         "$PERMISSIONS_POLICY"
+    header_equals "opener policy"       "$p" 'Cross-Origin-Opener-Policy' 'same-origin'
+    header_absent "no HSTS at gateway"  "$p" 'Strict-Transport-Security'
+done
+# The admin family only gets the restricted CSP (Livewire/Alpine need eval).
+header_equals "admin csp"               /admin/login 'Content-Security-Policy' "$ADMIN_CSP"
+header_equals "admin root csp"          /admin       'Content-Security-Policy' "$ADMIN_CSP"
+# The frontend carries its own (stricter) CSP, never the admin one; that CSP is
+# asserted in the next section.
+header_not_value "frontend lacks admin csp" /        'Content-Security-Policy' "$ADMIN_CSP"
+header_absent "api has no csp"          /api/v1      'Content-Security-Policy'
+
+echo "-- frontend content security policy --"
+# Analytics may be ON when this script runs against an analytics runtime, so the
+# third-party origin is only forbidden when /runtime-config.json is the empty
+# object {} (analytics off).
+analytics_state="$(curl -s "${BASE}/runtime-config.json" | tr -d '[:space:]')"
+FRONTEND_CSP_RE="^default-src 'self'; script-src 'self'( https?://[A-Za-z0-9.:-]+)?; connect-src 'self'( https?://[A-Za-z0-9.:-]+)?; img-src 'self' data:; font-src 'self'; media-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'$"
+for p in / /en /does-not-exist-xyz; do
+    header_matches "frontend csp shape"    "$p" 'Content-Security-Policy' "$FRONTEND_CSP_RE"
+    header_lacks   "frontend csp no unsafe" "$p" 'Content-Security-Policy' "unsafe-inline|unsafe-eval"
+    if [ "$analytics_state" = "{}" ]; then
+        header_lacks "frontend csp no third party (analytics off)" "$p" 'Content-Security-Policy' "https?://"
+    fi
+done
+# Baseline headers, each exactly once, on redirects and static runtime files too.
+for p in /es /en/ /robots.txt /runtime-config.json /theme-init.js /noscript.css; do
+    header_equals "nosniff"             "$p" 'X-Content-Type-Options'     'nosniff'
+    header_equals "referrer policy"     "$p" 'Referrer-Policy'            'strict-origin-when-cross-origin'
+    header_equals "frame options"       "$p" 'X-Frame-Options'            'DENY'
+    header_equals "permissions policy"  "$p" 'Permissions-Policy'         "$PERMISSIONS_POLICY"
+    header_equals "opener policy"       "$p" 'Cross-Origin-Opener-Policy' 'same-origin'
+    header_absent "no HSTS at gateway"  "$p" 'Strict-Transport-Security'
+done
+status  "pre-paint theme script"    /theme-init.js            200
+status  "noscript stylesheet"       /noscript.css             200
+body    "shell loads theme script"  /                         '<script src="/theme-init.js"></script>'
+body    "english shell loads theme script" /en                '<script src="/theme-init.js"></script>'
+
+livewire_headers() {
+    local html script prefix
+    html="$(curl -s "${BASE}/admin/login")"
+    script="$(printf '%s' "$html" | grep -oE '/livewire-[^/"]+/livewire(\.min)?\.js' | head -n 1)"
+    prefix="$(printf %s "$script" | sed -E "s#^(/livewire-[^/]+/).*#\1#")"
+    if [ -z "$prefix" ]; then
+        red "FAIL  livewire csp (no Livewire prefix discovered)"
+        FAIL=$((FAIL + 1))
+        return
+    fi
+    header_equals "livewire asset csp"     "$script"                 'Content-Security-Policy' "$ADMIN_CSP"
+    header_equals "livewire update csp"    "${prefix}update"         'Content-Security-Policy' "$ADMIN_CSP"
+    header_equals "livewire asset nosniff" "$script"                 'X-Content-Type-Options'  'nosniff'
+}
+livewire_headers
+
+echo "-- server identity (Apache must not be disclosed) --"
+# Error pages generated by Apache itself (not Laravel) carry the signature unless
+# ServerTokens/ServerSignature are hardened; TRACE must be refused.
+no_identity_body() { # name path [curl-args...]
+    local name="$1" path="$2" code body
+    shift 2
+    body="$(curl -s -o - -w '
+%{http_code}' "$@" "${BASE}${path}")"
+    code="${body##*$'
+'}"
+    if [ "$code" = "200" ]; then
+        red "FAIL  ${name} (${path} -> 200, expected an error page)"
+        FAIL=$((FAIL + 1))
+    elif contains "$body" "Apache" || contains "$body" "Debian" || contains "$body" "Server at"; then
+        red "FAIL  ${name} (${path} -> ${code}, body discloses the server identity)"
+        FAIL=$((FAIL + 1))
+    else
+        green "PASS  ${name} (${path} -> ${code}, no server identity in the body)"
+        PASS=$((PASS + 1))
+    fi
+}
+no_identity_header() { # name path
+    local hdrs
+    hdrs="$(curl -s -o /dev/null -D - "${BASE}$2")"
+    if contains "$hdrs" "Apache" || contains "$hdrs" "Debian"; then
+        red "FAIL  $1 ($2 -> a response header discloses Apache/Debian)"
+        FAIL=$((FAIL + 1))
+    else
+        green "PASS  $1 ($2 -> no Apache/Debian in the response headers)"
+        PASS=$((PASS + 1))
+    fi
+}
+no_identity_body "apache 405 page (TRACE)"       /admin/login -X TRACE
+no_identity_body "apache 403 page (storage dir)"  /storage/
+no_identity_body "apache 403 page (storage subdir)" /storage/profiles/
+no_identity_header "api headers"   /api/v1
+no_identity_header "admin headers" /admin/login
+no_identity_header "cv headers"    /cv/luciano-gonzalez-es.pdf
+
 echo "-- scroll media --"
 status  "scroll video v4"           /media/scroll/ink-tree-network-v4.mp4         200
 status  "scroll poster v4"          /media/scroll/ink-tree-network-v4-poster.webp 200
+header  "scroll video cache-control"  /media/scroll/ink-tree-network-v4.mp4 'Cache-Control: public, max-age=86400'
+header  "scroll poster cache-control" /media/scroll/ink-tree-network-v4-poster.webp 'Cache-Control: public, max-age=86400'
 
 echo
 echo "passed: ${PASS}  failed: ${FAIL}"

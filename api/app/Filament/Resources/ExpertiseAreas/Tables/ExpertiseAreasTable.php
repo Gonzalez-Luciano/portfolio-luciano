@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ExpertiseAreas\Tables;
 
 use App\Domain\Content\Actions\ReorderContent;
 use App\Enums\PublicationStatus;
+use App\Filament\Support\SafeFailureMessage;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
@@ -69,8 +70,8 @@ class ExpertiseAreasTable
             ->action(function (Model $record, array $data): void {
                 try {
                     app(ReorderContent::class)($record, (int) $data['position']);
-                } catch (\InvalidArgumentException $exception) {
-                    Notification::make()->danger()->title('Reorder failed')->body($exception->getMessage())->send();
+                } catch (\Throwable $exception) {
+                    Notification::make()->danger()->title('Reorder failed')->body(SafeFailureMessage::for($exception))->send();
 
                     return;
                 }

@@ -28,6 +28,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
+/** @property-read Schema $form */
 final class EditProfile extends Page implements HasForms
 {
     use InteractsWithForms;

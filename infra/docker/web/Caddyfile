@@ -5,6 +5,17 @@
 
 # Internal static runtime for the built Vite SPA. Only the portfolio gateway
 # reaches this port; it is never published to the host.
+# Content-Security-Policy for frontend documents. The entrypoint builds the whole
+# value from the (optional) validated analytics origin and exports it as
+# PORTFOLIO_CSP; `{env.*}` is resolved per request, so the same image digest
+# serves analytics ON and OFF. No 'unsafe-inline' / 'unsafe-eval' anywhere: the
+# shells carry no inline code (theme script and noscript style are same-origin
+# files). The scroll scene needed no blob:/worker-src/style-src exception when
+# measured. Source table and justification: docs/ARCHITECTURE.md.
+(documentCsp) {
+	header Content-Security-Policy "{env.PORTFOLIO_CSP}"
+}
+
 :8080 {
 	root * /srv/www
 
@@ -13,7 +24,8 @@
 	}
 
 	# Runtime configuration is materialized by the entrypoint from public
-	# environment values. Present or absent, it is never cacheable.
+	# environment values. It always exists: `{}` when analytics is OFF, the
+	# umami entry when ON. Either way it is a 200 and never cacheable.
 	handle /runtime-config.json {
 		header Cache-Control "no-store"
 		header X-Robots-Tag "noindex, nofollow"
@@ -26,9 +38,23 @@
 		file_server
 	}
 
+	# Scroll media (MP4 / poster) keeps stable, NON-hashed filenames (versioned by
+	# name, e.g. ...-v4.mp4), so it gets a moderate cache instead of immutable.
+	# RULE: because the name is not hashed and the cache lasts 24 h, replacing a
+	# file under web/public/media MUST rename it (e.g. -v4 -> -v5) and update its
+	# references; never overwrite in place. See docs/DEPLOYMENT.md.
+	# Previously it had only ETag/Last-Modified and no Cache-Control (A-1).
+	handle /media/* {
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
 	# Localized shells must be revalidated so a redeployed digest is picked up.
-	@shell path / /index.html /en /en/ /en/index.html
+	# /404.html is included because the gateway rewrites unknown frontend paths to
+	# it, so it is served as a regular file (status is set by the gateway).
+	@shell path / /index.html /en /en/ /en/index.html /404.html
 	handle @shell {
+		import documentCsp
 		header Cache-Control "no-cache"
 		file_server
 	}
@@ -40,8 +66,8 @@
 	handle_errors {
 		header X-Robots-Tag "noindex, nofollow"
 
-		# A missing runtime configuration is an intentional 404 and keeps the
-		# same no-store contract as a present one.
+		# Defensive only: the entrypoint always writes the file, so this is reached
+		# only if it was removed by hand. It keeps the no-store contract.
 		@runtimeConfig path /runtime-config.json
 		handle @runtimeConfig {
 			header Cache-Control "no-store"
@@ -49,6 +75,7 @@
 		}
 
 		handle {
+			import documentCsp
 			rewrite * /404.html
 			file_server {
 				status 404

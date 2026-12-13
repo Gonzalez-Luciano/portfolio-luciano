@@ -4,7 +4,8 @@ docs/prototypes/phase-2/assets/fonts/*.txt text eol=lf
 # Linux container entrypoints and helper scripts must retain a POSIX shebang
 # after a Windows checkout, or they fail with a bad-interpreter error.
 infra/docker/**/*.sh text eol=lf
-infra/validation/*.sh text eol=lf
+infra/validation/**/*.sh text eol=lf
+infra/backup/*.sh text eol=lf
 
 # Docker-mounted application and infrastructure sources must retain LF on Windows.
 *.css text eol=lf

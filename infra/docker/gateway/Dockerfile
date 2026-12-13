@@ -12,7 +12,7 @@
 # Requires BuildKit/buildx: the sibling Dockerfile.dockerignore replaces the
 # root .dockerignore, which excludes web/ and api/ for the development image.
 
-FROM caddy:2.11.4-alpine
+FROM caddy:2.11.9-alpine
 
 COPY infra/caddy/Caddyfile.production /etc/caddy/Caddyfile
 

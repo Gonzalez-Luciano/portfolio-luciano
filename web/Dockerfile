@@ -1,4 +1,4 @@
-FROM node:24.18.0-bookworm-slim
+FROM node:24.23.0-bookworm-slim
 
 ENV PATH="/root/.local/share/pnpm/bin:${PATH}"
 

@@ -9,6 +9,7 @@ use App\Domain\Publishing\PublicationValidationException;
 use App\Enums\PublicationStatus;
 use App\Filament\Resources\WorkPrinciples\WorkPrincipleResource;
 use App\Filament\Support\EditorialActions;
+use App\Filament\Support\SafeFailureMessage;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\TextInput;
@@ -60,8 +61,8 @@ class EditWorkPrinciple extends EditRecord
                     $this->notifyValidationFailure('Change key', $exception);
 
                     return;
-                } catch (\LogicException $exception) {
-                    Notification::make()->danger()->title('Change key failed')->body($exception->getMessage())->send();
+                } catch (\Throwable $exception) {
+                    Notification::make()->danger()->title('Change key failed')->body(SafeFailureMessage::for($exception))->send();
 
                     return;
                 }

@@ -52,8 +52,10 @@ export function runtimeConfigContractPlugin(): Plugin {
         response.setHeader('X-Robots-Tag', 'noindex, nofollow')
 
         if (!existsSync(resolve(server.config.publicDir, 'runtime-config.json'))) {
-          response.statusCode = 404
-          response.end()
+          // Same contract as the production runtime: analytics OFF is 200 `{}`, not a 404.
+          response.statusCode = 200
+          response.setHeader('Content-Type', 'application/json')
+          response.end(request.method === 'HEAD' ? undefined : '{}\n')
           return
         }
 

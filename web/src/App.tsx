@@ -54,24 +54,25 @@ export default function App() {
     [content, technologies.state],
   )
 
-  const experienceStatus = combineStatus(experiences.state.status, workCases.state.status)
-  const sections: SectionId[] = content
-    ? visibleSections({
-        experience: {
-          status: experienceStatus,
-          hasItems:
-            experiences.state.status === 'ready' &&
-            workCases.state.status === 'ready' &&
-            experiences.state.data.length + workCases.state.data.length > 0,
-        },
-        stack: {
-          status: technologies.state.status,
-          hasItems: technologies.state.status === 'ready' && technologies.state.data.length > 0,
-        },
-        about: hasAboutContent(content.profile, content.site),
-        contact: hasContactContent(content.site),
-      })
-    : []
+  const sections = useMemo<SectionId[]>(() => {
+    if (!content) return []
+    const experienceStatus = combineStatus(experiences.state.status, workCases.state.status)
+    return visibleSections({
+      experience: {
+        status: experienceStatus,
+        hasItems:
+          experiences.state.status === 'ready' &&
+          workCases.state.status === 'ready' &&
+          experiences.state.data.length + workCases.state.data.length > 0,
+      },
+      stack: {
+        status: technologies.state.status,
+        hasItems: technologies.state.status === 'ready' && technologies.state.data.length > 0,
+      },
+      about: hasAboutContent(content.profile, content.site),
+      contact: hasContactContent(content.site),
+    })
+  }, [content, experiences.state, workCases.state, technologies.state])
 
   const activeSection = useActiveSection(sections)
 
@@ -96,10 +97,12 @@ export default function App() {
   }, [content, sections, experiences.state, workCases.state, projects.state])
 
   const retryStructural = useCallback(() => setAttempt((value) => value + 1), [])
+  const { retry: retryExperiences } = experiences
+  const { retry: retryWorkCases } = workCases
   const retryExperience = useCallback(() => {
-    experiences.retry()
-    workCases.retry()
-  }, [experiences.retry, workCases.retry])
+    retryExperiences()
+    retryWorkCases()
+  }, [retryExperiences, retryWorkCases])
 
   const progress = scrub.scrollProgress
 

@@ -9,7 +9,9 @@ use App\Filament\Support\EditorialActions;
 use App\Models\Profile;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -73,8 +75,7 @@ final class AssetFailureNotificationTest extends TestCase
 
         EditorialActions::notifyAssetFailure('Save', $raw);
 
-        $notifications = session()->get('filament.notifications', []);
-        $body = end($notifications)['body'] ?? '';
+        $body = $this->lastNotificationBody();
         $this->assertSame(EditorialActions::GENERIC_FAILURE, $body);
         $this->assertStringNotContainsString('SQLSTATE', $body);
     }
@@ -83,8 +84,23 @@ final class AssetFailureNotificationTest extends TestCase
     {
         EditorialActions::notifyAssetFailure('Save', new AssetOperationException('The private original could not be stored.'));
 
-        $notifications = session()->get('filament.notifications', []);
-        $this->assertSame('The private original could not be stored.', end($notifications)['body'] ?? null);
+        $this->assertSame('The private original could not be stored.', $this->lastNotificationBody());
+    }
+
+    /**
+     * Filament 5.12 keeps notifications in a session-scoped mailbox instead of
+     * the plain `filament.notifications` session key, so read them back the
+     * same way the notifications component does.
+     */
+    private function lastNotificationBody(): ?string
+    {
+        app(NotificationMailbox::class)->flush();
+
+        $component = new Notifications;
+        $component->mount();
+        $component->pullNotifications();
+
+        return $component->notifications->last()?->getBody();
     }
 
     private function publishedHiddenProfile(): void

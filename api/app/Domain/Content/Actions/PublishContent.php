@@ -2,6 +2,7 @@
 
 namespace App\Domain\Content\Actions;
 
+use App\Domain\Content\EditorFacingLogicException;
 use App\Domain\Publishing\EditorialMutationContext;
 use App\Domain\Publishing\PublicationValidator;
 use App\Enums\PublicationStatus;
@@ -18,7 +19,7 @@ final class PublishContent
     public function __invoke(Model $content): Model
     {
         if ($content->status !== PublicationStatus::Draft) {
-            throw new \LogicException('Only draft content can be published.');
+            throw new EditorFacingLogicException('Only draft content can be published.');
         }
 
         return DB::transaction(function () use ($content): Model {
@@ -26,7 +27,7 @@ final class PublishContent
             /** @var Model $locked */
             $locked = $modelClass::query()->lockForUpdate()->findOrFail($content->getKey());
             if ($locked->status !== PublicationStatus::Draft) {
-                throw new \LogicException('Only draft content can be published.');
+                throw new EditorFacingLogicException('Only draft content can be published.');
             }
             $this->validator->assertPublishable($locked);
 

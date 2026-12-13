@@ -41,7 +41,7 @@ services:
       context: .
       dockerfile: infra/docker/web/Dockerfile
     # Public, non-secret analytics configuration. Both values must be present
-    # and valid or analytics stays OFF and /runtime-config.json is a 404.
+    # and valid or analytics stays OFF and /runtime-config.json is a 200 `{}`.
     # Changing them restarts the container; it never rebuilds the image, so the
     # same digest serves every configuration.
     environment:
@@ -75,9 +75,17 @@ services:
       DB_USERNAME: ${MYSQL_USER:?MYSQL_USER is required}
       DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       SESSION_DRIVER: database
+      # Secure by default: the host Caddy terminates TLS in production. Set
+      # false only for plain-HTTP tests on a non-loopback host (browsers accept
+      # Secure cookies on http://127.0.0.1); see docs/DEPLOYMENT.md.
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
       # Both database and file implement LockProvider, which PublicContentCache
       # requires; see docs/DEPLOYMENT.md. Do not select a store without it.
       CACHE_STORE: database
+      # The rate limiter keeps its per-IP counters in the same `cache` table but
+      # through the store that re-issues InnoDB deadlocks: the parallel calls of
+      # one page load race on one counter row. Not an operator setting.
+      CACHE_LIMITER_STORE: limiter
       QUEUE_CONNECTION: sync
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
     volumes:
@@ -97,7 +105,7 @@ services:
   mysql:
     # Official image, deliberately pinned to a patch version. Never reachable
     # from the host: no published port and no membership in the front network.
-    image: mysql:8.4.11
+    image: mysql:8.4.13
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
       MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}

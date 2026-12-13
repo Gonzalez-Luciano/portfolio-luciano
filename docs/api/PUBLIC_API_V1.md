@@ -40,7 +40,7 @@ value — including a syntactically similar one such as `fr` — is rejected by
 `RequireSupportedLocale` before any locale-conditioned content query or
 Resource is built, and the middleware never falls back to another locale.
 
-`public-api` allows 60 requests per minute per client IP.
+`public-api` allows 300 requests per minute per client IP.
 `cv-download` allows 30 requests per minute per client IP. Both are defined in
 `api/app/Providers/AppServiceProvider.php`.
 
