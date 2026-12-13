@@ -511,7 +511,7 @@ Do not install packages solely because they are popular.
 Never:
 
 - Commit API keys, tokens, passwords, or real credentials.
-- Publish confidential employer/client data.
+- Publish confidential employer/client data, unless Luciano explicitly decides to disclose it (see `docs/PROJECT.md`, "Política de confidencialidad").
 - Invent or expose internal banking information.
 - Expose private endpoints or real production identifiers in public content.
 - Put secrets in frontend environment variables.
